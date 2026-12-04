@@ -626,7 +626,99 @@ describe('ViewportController', () => {
       keyboard: { height: 344 },
     });
     expect(document.documentElement.style.getPropertyValue('--hf-shell-height')).toBe('844px');
+    expect(document.documentElement.style.getPropertyValue('--hf-keyboard-overlap')).toBe('344px');
     controller.stop();
+  });
+
+  it('does not mask a browser-tab shell that already ends at the keyboard', async () => {
+    const viewport = installViewport();
+    Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+    const controller = new ViewportController({ settleDelaysMs: [1, 2] });
+    const shell = document.createElement('div');
+    shell.dataset.hfShell = '';
+    const scroller = document.createElement('div');
+    scroller.dataset.hfScrollView = '';
+    const input = document.createElement('input');
+    input.style.fontSize = '16px';
+    scroller.append(input);
+    shell.append(scroller);
+    document.body.append(shell);
+    controller.start();
+
+    input.focus();
+    viewport.height = 500;
+    viewport.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(controller.getSnapshot().keyboard).toMatchObject({ phase: 'open', height: 344 });
+    });
+    const style = document.documentElement.style;
+    expect(document.documentElement.dataset.hfKeyboardTarget).toBe('content');
+    // The visual shell stops at the keyboard top, so the keyboard covers none
+    // of it. Painting a 344px mask/spacer here hid most of the visible page.
+    expect(style.getPropertyValue('--hf-shell-height')).toBe('500px');
+    expect(style.getPropertyValue('--hf-keyboard-height')).toBe('344px');
+    expect(style.getPropertyValue('--hf-keyboard-overlap')).toBe('0px');
+    controller.stop();
+  });
+
+  it('masks only the covered bottom of a stable installed shell', async () => {
+    const viewport = installViewport();
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    const controller = new ViewportController({ settleDelaysMs: [1, 2] });
+    const input = document.createElement('input');
+    input.style.fontSize = '16px';
+    document.body.append(input);
+    controller.start();
+
+    input.focus();
+    viewport.height = 500;
+    viewport.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(document.documentElement.style.getPropertyValue('--hf-keyboard-overlap')).toBe('344px');
+    });
+    expect(document.documentElement.style.getPropertyValue('--hf-shell-height')).toBe('844px');
+    controller.stop();
+    Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+  });
+
+  it('releases residual keyboard geometry that WebKit leaves behind after blur', async () => {
+    const viewport = installViewport();
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    const controller = new ViewportController({ settleDelaysMs: [1, 2], keyboardStabilizationMs: 5 });
+    const input = document.createElement('input');
+    input.style.fontSize = '16px';
+    document.body.append(input);
+    controller.start();
+
+    input.focus();
+    viewport.height = 500;
+    viewport.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(controller.getSnapshot().keyboard.phase).toBe('open');
+    });
+
+    // The keyboard is gone but the visual viewport stays reduced.
+    input.blur();
+    viewport.height = 560;
+    viewport.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(controller.getSnapshot().keyboard).toMatchObject({ phase: 'closing', height: 284 });
+    });
+    await vi.waitFor(() => {
+      expect(controller.getSnapshot().keyboard).toMatchObject({ phase: 'closed', height: 0 });
+    }, { timeout: 2_000 });
+    expect(document.documentElement.style.getPropertyValue('--hf-keyboard-overlap')).toBe('0px');
+    expect(document.documentElement.dataset.hfKeyboard).toBe('closed');
+
+    // A later keyboard is still detected normally.
+    input.focus();
+    viewport.height = 500;
+    viewport.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(controller.getSnapshot().keyboard).toMatchObject({ height: 344 });
+    });
+    controller.stop();
+    Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
   });
 
   it('tracks intermediate keyboard geometry directly instead of applying a second easing curve', async () => {

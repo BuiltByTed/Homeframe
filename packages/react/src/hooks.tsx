@@ -112,10 +112,10 @@ export function useRevealFocusedControl(options: RevealFocusedControlOptions = {
     const scrollerBounds = scroller.getBoundingClientRect();
     const viewport = element.closest<HTMLElement>('[data-hf-viewport]');
     const viewportBottom = viewport?.getBoundingClientRect().bottom ?? scrollerBounds.bottom;
-    const keyboardHeight = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--hf-keyboard-height'),
+    const keyboardOverlap = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--hf-keyboard-overlap'),
     ) || 0;
-    const visibleBottom = Math.min(scrollerBounds.bottom, viewportBottom - keyboardHeight);
+    const visibleBottom = Math.min(scrollerBounds.bottom, viewportBottom - keyboardOverlap);
     if (bounds.bottom > visibleBottom - margin) {
       scroller.scrollBy({ top: bounds.bottom - visibleBottom + margin, behavior });
     } else if (bounds.top < scrollerBounds.top + margin) {

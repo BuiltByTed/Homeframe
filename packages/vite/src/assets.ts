@@ -21,6 +21,7 @@ const appleDevices: AppleDevice[] = [
   { cssWidth: 393, cssHeight: 852, ratio: 3 },
   { cssWidth: 430, cssHeight: 932, ratio: 3 },
   { cssWidth: 402, cssHeight: 874, ratio: 3 },
+  { cssWidth: 420, cssHeight: 912, ratio: 3 },
   { cssWidth: 440, cssHeight: 956, ratio: 3 },
   { cssWidth: 744, cssHeight: 1133, ratio: 2 },
   { cssWidth: 768, cssHeight: 1024, ratio: 2 },
@@ -28,7 +29,9 @@ const appleDevices: AppleDevice[] = [
   { cssWidth: 820, cssHeight: 1180, ratio: 2 },
   { cssWidth: 834, cssHeight: 1112, ratio: 2 },
   { cssWidth: 834, cssHeight: 1194, ratio: 2 },
+  { cssWidth: 834, cssHeight: 1210, ratio: 2 },
   { cssWidth: 1024, cssHeight: 1366, ratio: 2 },
+  { cssWidth: 1032, cssHeight: 1376, ratio: 2 },
 ];
 
 export interface GeneratedAssetSet {

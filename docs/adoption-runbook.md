@@ -123,6 +123,7 @@ var(--hf-safe-top)
 var(--hf-safe-bottom)
 var(--hf-effective-safe-bottom)
 var(--hf-keyboard-height)
+var(--hf-keyboard-overlap)
 var(--hf-input-min-font-size)
 ```
 

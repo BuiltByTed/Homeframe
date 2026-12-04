@@ -82,6 +82,33 @@ test('opaque iOS launch keeps the physical logo center while the status-bar view
   expect(await page.locator('#homeframe-boot-splash img').boundingBox()).toEqual(before);
 });
 
+test('opaque iOS launch centers the logo without trusting cold-launch viewport measurements', async ({ page }) => {
+  // WebKit can report a stale layout viewport in the head script and may never
+  // dispatch a resize while the status-bar inset settles. Make both happen and
+  // require the logo to follow the WebView's real bottom edge anyway.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 0 });
+    const addEventListener = window.addEventListener.bind(window);
+    window.addEventListener = ((type: string, ...rest: [EventListenerOrEventListenerObject, AddEventListenerOptions?]) => {
+      if (type === 'resize') return;
+      addEventListener(type, ...rest);
+    }) as typeof window.addEventListener;
+  });
+  await launch(page, { mobile: true, installed: true, height: 844 });
+  await expect(page.locator('html')).toHaveAttribute('data-hf-splash-canvas', 'screen');
+  for (const height of [844, 785, 792]) {
+    await page.setViewportSize({ width: 390, height });
+    await expect.poll(async () => {
+      const box = await page.locator('#homeframe-boot-splash img').boundingBox();
+      // Physical screen y = WebView y + content origin (844 - WebView height).
+      return Math.abs(box!.y + box!.height / 2 + (844 - height) - 844 / 2);
+    }).toBeLessThan(1);
+  }
+  const title = await page.locator('#homeframe-boot-splash span').boundingBox();
+  const logo = await page.locator('#homeframe-boot-splash img').boundingBox();
+  expect(title!.y - (logo!.y + logo!.height)).toBeCloseTo(16, 0);
+});
+
 test('desktop privacy snapshots still cover content without showing the launch icon', async ({ page }) => {
   await launch(page, { mobile: false, installed: true });
   await page.evaluate(() => {

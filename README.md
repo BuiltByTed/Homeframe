@@ -133,7 +133,7 @@ export default defineHomeframe({
 
 Set `app.colorScheme` to `system` (the default), `light`, or `dark`. System mode emits adaptive browser metadata, critical canvas colors, and light/dark Apple startup images. A forced scheme locks the document canvas and generated assets; Homeframe separately avoids iOS's OS-owned light swipe fallback by selecting managed edge navigation in installed iOS/iPadOS web apps.
 
-`viewport.keyboardOcclusion` defaults to `opaque`, which paints the configured dock surface beneath the native keyboard while it animates. Set it to `transparent` when the app should remain visually continuous behind the keyboard; Homeframe still measures the keyboard and moves only attachments whose keyboard policy is `avoid`.
+`viewport.keyboardOcclusion` defaults to `opaque`, which paints the configured dock surface beneath the native keyboard while it animates. Set it to `transparent` when the app should remain visually continuous behind the keyboard; Homeframe still measures the keyboard and moves only attachments whose keyboard policy is `avoid`. The mask covers only `--hf-keyboard-overlap`, the part of the shell the keyboard actually covers: the full keyboard in installed apps, whose shell stays full height, and nothing in a browser tab, whose shell already ends at the keyboard. Use the same variable for app padding that must clear the keyboard.
 
 The router's default `historyMode: 'auto'` uses ordinary History API entries in Safari, Chrome, and desktop PWAs. Installed iOS/iPadOS web apps use a URL-synchronized managed stack plus left-edge Back and right-edge Forward gestures because WebKit's native snapshot view can fall back to an unpaintable system-white surface. Use `historyMode: 'browser'` to opt back into the native installed gesture, or `historyMode: 'managed'` to exercise the fallback in tests.
 
@@ -153,7 +153,9 @@ Passing `sidebar` to `AppShell` enables its desktop grid at 900px while preservi
 </AppShell>
 ```
 
-Use `useAppSidebar()` inside the sidebar or its footer to read the current `expanded | rail | hidden` mode and call `setMode()` or `cycleMode()`. The controlled `sidebarMode` and `onSidebarModeChange` props are available when layout state belongs in application state. Override `--hf-sidebar-width` and `--hf-sidebar-rail-width` to fit the product; Homeframe narrows both from 900–1099px and hides the desktop sidebar below 900px.
+Use `useAppSidebar()` inside the sidebar or its footer to read the current `expanded | rail | hidden` mode and call `setMode()` or `cycleMode()`. The controlled `sidebarMode` and `onSidebarModeChange` props are available when layout state belongs in application state. Override `--hf-sidebar-width` and `--hf-sidebar-rail-width` to fit the product; Homeframe narrows both from 900–1099px. Rail and hidden modes apply only on desktop.
+
+Below 900px the sidebar becomes a mobile flyout with a backdrop. Homeframe renders a 44px menu icon button centered on the header row (the header reserves its column, so it never covers your brand or title) and a close icon button inside the flyout; both have accessible names and survive generic app `button` resets. Pass `mobileSidebarTrigger={false}` and place `<AppSidebarTrigger />` in your own header to move the menu button (it hides itself on desktop), pass a node to replace either control, or set both `mobileSidebarTrigger` and `mobileSidebarDismiss` to `false` when the sidebar is desktop-only and the app has its own mobile navigation.
 
 For an established application whose shell DOM must remain intact during
 adoption, set `manualComposition` and place one `AppHeader`, `AppScrollView`,

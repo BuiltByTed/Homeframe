@@ -320,6 +320,52 @@ describe('React shell primitives', () => {
     expect(sidebar).not.toHaveAttribute('aria-hidden');
   });
 
+  it('renders accessible icon buttons for the mobile sidebar instead of text buttons', () => {
+    const { container, unmount } = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppViewport>
+          <AppShell header={<div>Header</div>} sidebar={<nav>Navigation</nav>}>
+            <div>Content</div>
+          </AppShell>
+        </AppViewport>
+      </HomeframeProvider>,
+    );
+    const shell = container.querySelector('[data-hf-shell]')!;
+    const trigger = container.querySelector<HTMLButtonElement>('[data-hf-mobile-sidebar-trigger] button')!;
+    const dismiss = container.querySelector<HTMLButtonElement>('[data-hf-mobile-sidebar-dismiss] button')!;
+    expect(shell).toHaveAttribute('data-hf-has-mobile-sidebar-trigger', 'true');
+    for (const button of [trigger, dismiss]) {
+      expect(button).toHaveAttribute('data-hf-sidebar-icon-button');
+      expect(button.querySelector('svg')).not.toBeNull();
+      expect(button.textContent).toBe('');
+    }
+    expect(trigger).toHaveAccessibleName('Open navigation');
+    expect(dismiss).toHaveAccessibleName('Close navigation');
+    // The close row precedes the navigation content inside the flyout.
+    const sidebar = container.querySelector('[data-hf-sidebar]')!;
+    expect(sidebar.firstElementChild).toHaveAttribute('data-hf-mobile-sidebar-dismiss');
+    expect(sidebar.children[1]).toHaveAttribute('data-hf-sidebar-content');
+    unmount();
+
+    const custom = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppViewport>
+          <AppShell
+            header={<div>Header</div>}
+            sidebar={<nav>Navigation</nav>}
+            mobileSidebarTrigger={false}
+            mobileSidebarDismiss={false}
+          >
+            <div>Content</div>
+          </AppShell>
+        </AppViewport>
+      </HomeframeProvider>,
+    );
+    expect(custom.container.querySelector('[data-hf-shell]')).not.toHaveAttribute('data-hf-has-mobile-sidebar-trigger');
+    expect(custom.container.querySelector('[data-hf-mobile-sidebar-trigger]')).toBeNull();
+    expect(custom.container.querySelector('[data-hf-mobile-sidebar-dismiss]')).toBeNull();
+  });
+
   it('enforces editable text sizing and marks intentional selection', () => {
     const { container } = render(
       <HomeframeProvider config={{ serviceWorker: false }}>
@@ -429,13 +475,52 @@ describe('React shell primitives', () => {
       toJSON: () => ({}),
     });
     const scrollBy = vi.spyOn(scroller, 'scrollBy');
-    document.documentElement.style.setProperty('--hf-keyboard-height', '300px');
     input.focus();
+    // Focus republishes runtime geometry; apply the measured keyboard after it.
+    document.documentElement.style.setProperty('--hf-keyboard-height', '300px');
+    document.documentElement.style.setProperty('--hf-keyboard-overlap', '300px');
     window.dispatchEvent(new CustomEvent('homeframe:viewport-change'));
     await new Promise((resolve) => requestAnimationFrame(resolve));
 
     expect(scrollBy).toHaveBeenCalledWith({ top: 162, behavior: 'smooth' });
     document.documentElement.style.removeProperty('--hf-keyboard-height');
+    document.documentElement.style.removeProperty('--hf-keyboard-overlap');
+  });
+
+  it('does not subtract the keyboard again when a browser-tab viewport already ends at it', async () => {
+    const view = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppViewport>
+          <AppScrollView><HomeframeInput aria-label="Visible field" /></AppScrollView>
+        </AppViewport>
+      </HomeframeProvider>,
+    );
+    const viewport = view.container.querySelector<HTMLElement>('[data-hf-viewport]')!;
+    const scroller = view.container.querySelector<HTMLElement>('[data-hf-scroll-view]')!;
+    const input = screen.getByLabelText('Visible field');
+    // The browser shell has shrunk to the 500px visual viewport above the keyboard.
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+      top: 0, right: 390, bottom: 500, left: 0, width: 390, height: 500, x: 0, y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({
+      top: 80, right: 390, bottom: 500, left: 0, width: 390, height: 420, x: 0, y: 80,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue({
+      top: 400, right: 370, bottom: 440, left: 20, width: 350, height: 40, x: 20, y: 400,
+      toJSON: () => ({}),
+    });
+    const scrollBy = vi.spyOn(scroller, 'scrollBy');
+    input.focus();
+    document.documentElement.style.setProperty('--hf-keyboard-height', '344px');
+    document.documentElement.style.setProperty('--hf-keyboard-overlap', '0px');
+    window.dispatchEvent(new CustomEvent('homeframe:viewport-change'));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(scrollBy).not.toHaveBeenCalled();
+    document.documentElement.style.removeProperty('--hf-keyboard-height');
+    document.documentElement.style.removeProperty('--hf-keyboard-overlap');
   });
 
   it('prioritizes only an actually eligible install nudge and releases notifications after permanent dismissal', async () => {

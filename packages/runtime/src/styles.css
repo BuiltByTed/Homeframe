@@ -18,6 +18,7 @@
     --hf-safe-left: env(safe-area-inset-left, 0px);
     --hf-effective-safe-bottom: env(safe-area-inset-bottom, 0px);
     --hf-keyboard-height: 0px;
+    --hf-keyboard-overlap: 0px;
     --hf-dock-keyboard-offset: 0px;
     --hf-dock-keyboard-transition-duration: 320ms;
     --hf-dock-keyboard-transition-delay: 0ms;
@@ -176,7 +177,7 @@
     right: 0;
     top: 0;
     width: var(--hf-side-panel-width);
-    height: calc(100% - var(--hf-keyboard-height));
+    height: calc(100% - var(--hf-keyboard-overlap));
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-width: 0;
@@ -288,7 +289,9 @@
     z-index: 20;
     display: grid;
     grid-area: sidebar;
-    grid-template-rows: minmax(0, 1fr) auto;
+    /* Explicit rows: the mobile close row must never take the flexible row and
+     * push the navigation to the bottom of the flyout. */
+    grid-template-rows: auto minmax(0, 1fr) auto;
     width: 100%;
     min-width: 0;
     min-height: 0;
@@ -297,10 +300,20 @@
     background: var(--hf-sidebar-background);
     transition:
       opacity 160ms ease,
-      transform 240ms cubic-bezier(.22, 1, .36, 1);
+      transform 240ms cubic-bezier(.22, 1, .36, 1),
+      visibility 240ms;
+  }
+
+  [data-hf-mobile-sidebar-dismiss] {
+    display: flex;
+    grid-row: 1;
+    justify-content: flex-end;
+    min-width: 0;
+    padding: 8px 8px 0;
   }
 
   [data-hf-sidebar-content] {
+    grid-row: 2;
     min-width: 0;
     min-height: 0;
     overflow-x: hidden;
@@ -309,26 +322,29 @@
   }
 
   [data-hf-sidebar-footer] {
+    grid-row: 3;
     min-width: 0;
     padding-bottom: var(--hf-safe-bottom);
     background: var(--hf-sidebar-background);
   }
 
-  [data-hf-sidebar-mode='rail'] [data-hf-sidebar-label] {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    margin: -1px !important;
-    overflow: hidden !important;
-    clip: rect(0 0 0 0) !important;
-    white-space: nowrap !important;
-  }
+  @media (min-width: 900px) {
+    [data-hf-sidebar-mode='rail'] [data-hf-sidebar-label] {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      overflow: hidden !important;
+      clip: rect(0 0 0 0) !important;
+      white-space: nowrap !important;
+    }
 
-  [data-hf-sidebar-mode='hidden'] [data-hf-sidebar] {
-    visibility: hidden;
-    opacity: 0;
-    transform: translate3d(-100%, 0, 0);
-    pointer-events: none;
+    [data-hf-sidebar-mode='hidden'] [data-hf-sidebar] {
+      visibility: hidden;
+      opacity: 0;
+      transform: translate3d(-100%, 0, 0);
+      pointer-events: none;
+    }
   }
 
   [data-hf-sidebar-reveal] {
@@ -459,30 +475,46 @@
       top: 0;
       bottom: 0;
       left: 0;
-      width: min(var(--hf-sidebar-width), 100%);
+      width: min(calc(var(--hf-sidebar-width) + var(--hf-safe-left)), 86%);
       max-width: 100%;
+      padding-top: var(--hf-safe-top);
+      padding-left: var(--hf-safe-left);
       visibility: hidden;
       transform: translate3d(-100%, 0, 0);
       pointer-events: none;
+    }
+
+    [data-hf-sidebar-content]:last-child {
+      padding-bottom: var(--hf-safe-bottom);
     }
 
     [data-hf-shell][data-hf-mobile-sidebar-open='true'] > [data-hf-sidebar] {
       visibility: visible;
       transform: translate3d(0, 0, 0);
       pointer-events: auto;
+      box-shadow: 0 0 40px rgb(0 0 0 / 18%);
     }
 
+    /* Center the default trigger on the header row and reserve that space in
+     * the header so it never covers app-owned brand or title content. */
     [data-hf-mobile-sidebar-trigger] {
       position: absolute;
       z-index: 35;
-      top: calc(var(--hf-safe-top) + 10px);
-      left: calc(var(--hf-safe-left) + 10px);
+      top: calc(var(--hf-safe-top) + max(6px, (var(--hf-header-height) - var(--hf-safe-top) - 44px) / 2));
+      left: calc(var(--hf-safe-left) + 6px);
+      display: flex;
+    }
+
+    [data-hf-shell][data-hf-desktop-layout][data-hf-has-mobile-sidebar-trigger='true'] > [data-hf-header] {
+      padding-left: calc(var(--hf-safe-left) + 50px);
     }
 
     [data-hf-mobile-sidebar-scrim] {
       position: fixed;
       z-index: 39;
       inset: 0;
+      background: rgb(0 0 0 / 28%);
+      animation: hf-mobile-sidebar-scrim 200ms ease both;
     }
 
     [data-hf-sidebar-reveal] {
@@ -490,10 +522,15 @@
     }
   }
 
+  @keyframes hf-mobile-sidebar-scrim {
+    from { opacity: 0; }
+  }
+
   @media (min-width: 900px) {
     [data-hf-mobile-sidebar-trigger],
     [data-hf-mobile-sidebar-dismiss],
-    [data-hf-mobile-sidebar-scrim] {
+    [data-hf-mobile-sidebar-scrim],
+    [data-hf-shell][data-hf-desktop-layout] [data-hf-sidebar-trigger] {
       display: none;
     }
   }
@@ -501,7 +538,8 @@
   /*
    * Keep route pixels out of the keyboard-owned rectangle. The shell remains
    * physically stable; this opaque layer grows from the visual bottom while
-   * the avoid dock stays above it.
+   * the avoid dock stays above it. It uses the measured overlap, not the raw
+   * keyboard height: a browser-tab shell already ends at the keyboard.
    */
   [data-hf-shell]::after {
     position: absolute;
@@ -509,7 +547,7 @@
     right: 0;
     bottom: 0;
     left: 0;
-    height: var(--hf-keyboard-height);
+    height: var(--hf-keyboard-overlap);
     pointer-events: none;
     background: var(--hf-dock-background);
     content: '';
@@ -565,7 +603,7 @@
 
   :root[data-hf-keyboard-target='content'] [data-hf-scroll-view]::after {
     display: block;
-    height: var(--hf-keyboard-height);
+    height: var(--hf-keyboard-overlap);
     content: '';
   }
 
@@ -1022,4 +1060,53 @@
       animation-iteration-count: 1 !important;
     }
   }
+}
+
+/*
+ * Default sidebar menu/close icon buttons are intentionally unlayered. Layered
+ * rules lose to every unlayered app rule, so a generic app `button { ... }`
+ * reset (padding, border, background) would restyle these 44px icon buttons
+ * into misshapen text-button chrome. An unlayered attribute selector beats
+ * element-type rules yet still loses to app class rules loaded afterwards.
+ * Apps that need their own control pass children or a replacement node.
+ */
+[data-hf-sidebar-icon-button] {
+  display: inline-grid;
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+[data-hf-sidebar-icon-button]:hover,
+[data-hf-sidebar-icon-button]:active {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+[data-hf-sidebar-icon-button]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+[data-hf-sidebar-icon-button] > svg {
+  display: block;
+  width: 22px;
+  height: 22px;
 }

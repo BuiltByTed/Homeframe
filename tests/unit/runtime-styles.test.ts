@@ -5,8 +5,35 @@ import { describe, expect, it } from 'vitest';
 const styles = await readFile(resolve(process.cwd(), 'packages/runtime/src/styles.css'), 'utf8');
 
 describe('runtime structural CSS', () => {
-  it('adds keyboard-height trailing range to content scroll views', () => {
-    expect(styles).toMatch(/\[data-hf-keyboard-target='content'\]\s+\[data-hf-scroll-view\]::after\s*\{[^}]*height:\s*var\(--hf-keyboard-height\)/s);
+  it('adds keyboard-overlap trailing range to content scroll views', () => {
+    expect(styles).toMatch(/\[data-hf-keyboard-target='content'\]\s+\[data-hf-scroll-view\]::after\s*\{[^}]*height:\s*var\(--hf-keyboard-overlap\)/s);
+  });
+
+  it('masks only the keyboard-covered part of the shell, never the raw keyboard height', () => {
+    expect(styles).toMatch(/\[data-hf-shell\]::after\s*\{[^}]*height:\s*var\(--hf-keyboard-overlap\)/s);
+    expect(styles).toMatch(/\[data-hf-side-panel\]\s*\{[^}]*height:\s*calc\(100% - var\(--hf-keyboard-overlap\)\)/s);
+  });
+
+  it('keeps the mobile sidebar close row out of the flexible navigation row', () => {
+    expect(styles).toMatch(/\[data-hf-sidebar\]\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\) auto/s);
+    expect(styles).toMatch(/\[data-hf-mobile-sidebar-dismiss\]\s*\{[^}]*grid-row:\s*1/s);
+    expect(styles).toMatch(/\[data-hf-sidebar-content\]\s*\{[^}]*grid-row:\s*2/s);
+    expect(styles).toMatch(/\[data-hf-sidebar-footer\]\s*\{[^}]*grid-row:\s*3/s);
+  });
+
+  it('applies desktop rail and hidden sidebar modes only at the desktop breakpoint', () => {
+    expect(styles).toMatch(/@media \(min-width: 900px\)\s*\{\s*\[data-hf-sidebar-mode='rail'\] \[data-hf-sidebar-label\]/s);
+    expect(styles).toMatch(/@media \(min-width: 900px\)\s*\{[^@]*\[data-hf-sidebar-mode='hidden'\] \[data-hf-sidebar\]\s*\{[^}]*opacity:\s*0/s);
+  });
+
+  it('keeps default sidebar icon buttons unlayered so element-level app button resets cannot restyle them', () => {
+    const iconButtonRule = styles.indexOf('\n[data-hf-sidebar-icon-button] {');
+    expect(iconButtonRule).toBeGreaterThan(0);
+    const before = styles.slice(0, iconButtonRule).replace(/\/\*[\s\S]*?\*\//g, '');
+    const depth = [...before].reduce((sum, character) =>
+      sum + (character === '{' ? 1 : character === '}' ? -1 : 0), 0);
+    expect(depth).toBe(0);
+    expect(styles).toMatch(/\n\[data-hf-sidebar-icon-button\] \{[^}]*width:\s*44px[^}]*padding:\s*0[^}]*border:\s*0[^}]*background:\s*transparent/s);
   });
 
   it('can leave the app visible beneath the native keyboard without an occlusion mask', () => {

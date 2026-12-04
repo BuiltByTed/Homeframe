@@ -15,6 +15,7 @@ function property(object: object, name: string, value: unknown) {
 afterEach(() => {
   restore.splice(0).reverse().forEach((reset) => reset());
   delete document.documentElement.dataset.hfSplashEnabled;
+  delete document.documentElement.dataset.hfSplashCanvas;
   document.documentElement.style.cssText = '';
 });
 
@@ -87,43 +88,65 @@ describe('launch policy before first paint', () => {
     expect(document.documentElement.dataset.hfSplashEnabled).toBe('false');
   });
 
-  it('corrects only splash geometry for an opaque iOS window and retains legacy geometry', () => {
+  it('anchors an opaque iOS splash to the physical screen and retains legacy geometry', () => {
     property(screen, 'width', 390);
     property(screen, 'height', 844);
     property(window, 'innerWidth', 390);
     property(window, 'innerHeight', 785);
     const mobile = environment({ ua: 'iPhone', ios: true });
     mobile.run();
-    const style = document.documentElement.style;
-    expect(style.getPropertyValue('--hf-splash-offset-y')).toBe('calc(363px - 50vh)');
+    const root = document.documentElement;
+    const style = root.style;
+    expect(root.dataset.hfSplashCanvas).toBe('screen');
+    expect(style.getPropertyValue('--hf-splash-canvas-height')).toBe('844px');
     expect(style.getPropertyValue('--hf-splash-logo-size')).toBe('85.8px');
     expect(style.getPropertyValue('--hf-shell-height')).toBe('');
     style.cssText = '';
+    delete root.dataset.hfSplashCanvas;
     mobile.run({ appleStatusBarStyle: 'black-translucent' });
-    expect(style.getPropertyValue('--hf-splash-offset-y')).toBe('');
+    expect(root.dataset.hfSplashCanvas).toBeUndefined();
+    expect(style.getPropertyValue('--hf-splash-canvas-height')).toBe('');
   });
 
-  it('retries incomplete cold-launch geometry when only the content height settles', () => {
+  it('does not depend on cold-launch viewport measurements on iPhone', () => {
+    // WebKit can report an empty or stale layout viewport in the head script and
+    // may never dispatch a resize while it settles. Only static screen geometry
+    // is used, so the very first frame already matches the native image.
     property(screen, 'width', 402);
     property(screen, 'height', 874);
-    property(window, 'innerWidth', 402);
+    property(window, 'innerWidth', 0);
     property(window, 'innerHeight', 0);
-    const mobile = environment({ ua: 'iPhone', ios: true });
+    environment({ ua: 'iPhone', ios: true }).run();
+    const root = document.documentElement;
+    expect(root.dataset.hfSplashCanvas).toBe('screen');
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('874px');
+    expect(root.style.getPropertyValue('--hf-splash-logo-size')).toBe('88.44px');
+  });
+
+  it('uses the landscape screen edge after rotation', () => {
+    property(screen, 'width', 402);
+    property(screen, 'height', 874);
+    property(window, 'orientation', 90);
+    environment({ ua: 'iPhone', ios: true }).run();
+    expect(document.documentElement.style.getPropertyValue('--hf-splash-canvas-height')).toBe('402px');
+  });
+
+  it('keeps a windowed iPad splash on its own canvas until the window fills the display', () => {
+    property(screen, 'width', 820);
+    property(screen, 'height', 1180);
+    property(window, 'innerWidth', 410);
+    property(window, 'innerHeight', 1156);
+    const tablet = environment({ ua: 'Macintosh', platform: 'MacIntel', touch: 5, ios: true });
     let resize: EventListener | undefined;
     vi.mocked(window.addEventListener).mockImplementation((event: string, listener: EventListenerOrEventListenerObject) => {
       if (event === 'resize' && typeof listener === 'function') resize = listener;
     });
-    mobile.run();
-    expect(document.documentElement.style.getPropertyValue('--hf-splash-offset-y')).toBe('');
-    property(window, 'innerHeight', 812);
+    tablet.run();
+    const root = document.documentElement;
+    expect(root.dataset.hfSplashCanvas).toBeUndefined();
+    property(window, 'innerWidth', 820);
     resize?.(new Event('resize'));
-    // Native iOS can initially report 100vh=100dvh=874 while innerHeight=812.
-    // The resulting -62px translation cancels the native content origin.
-    expect(document.documentElement.style.getPropertyValue('--hf-splash-offset-y'))
-      .toBe('calc(375px - 50vh)');
-    property(window, 'innerHeight', 820);
-    resize?.(new Event('resize'));
-    expect(document.documentElement.style.getPropertyValue('--hf-splash-offset-y'))
-      .toBe('calc(383px - 50vh)');
+    expect(root.dataset.hfSplashCanvas).toBe('screen');
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('1180px');
   });
 });

@@ -148,12 +148,30 @@ support any product content. Homeframe narrows the whole app when there is room,
 overlays on narrower desktops, and fills the mobile UI; do not reproduce these
 layouts with fixed app CSS or another shell/scroller.
 
+Passing `AppShell.sidebar` enables the desktop sidebar at 900px and above. Below
+900px the same sidebar becomes a framework-owned flyout: Homeframe renders a
+44px menu icon button centered on the header row (and reserves that space in
+the header) plus a close icon button inside the flyout. Do not add a second
+hamburger or close button, restyle `[data-hf-sidebar]` geometry, or position
+these controls with fixed app CSS. To put the menu button inside your own header,
+pass `mobileSidebarTrigger={false}` and render `<AppSidebarTrigger />` there; it
+hides itself at the desktop breakpoint. Replace either control with a node or
+omit the close button with `mobileSidebarDismiss={false}`. If the app already has
+mobile navigation (for example a bottom tab bar) and the sidebar is desktop-only,
+pass `mobileSidebarTrigger={false} mobileSidebarDismiss={false}`.
+
 Do not style or replace `#homeframe-boot-splash`. `splash.title: ''` intentionally
 generates no title element, and Homeframe keeps the logo centered against the same
 physical-screen canvas used by the generated Apple startup image, accounting for
 the opaque iOS status bar. Both surfaces use `splash.logo`. An app-level
 `:empty` rule, safe-area offset, viewport measurement, or splash animation is a
 workaround that reintroduces launch movement.
+
+Do not render an app-owned loading screen with a centered logo after launch: it is
+centered in the WebView below the opaque status bar, not on the physical screen,
+so the logo visibly drops when it replaces the splash. Keep the Homeframe splash
+up with `useHomeframeReadiness().hold(...)` while launch-critical data loads, or
+put launch content inside `HomeframeSplash`, which shares the splash canvas.
 
 By default, only installed mobile apps show the branded splash. Browser tabs and
 installed desktop apps skip it, including branded resume presentation. Keep

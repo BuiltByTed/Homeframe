@@ -44,6 +44,17 @@ that runbook and `homeframe.config.ts` as required project context.
 - Use the `AppShell.sidePanel` slot and `SidePanel` for a full-height auxiliary
   panel on either side. Keep the panel mounted and toggle `open`; Homeframe owns
   responsive push/overlay/fullscreen layout, focus, safe areas and keyboard sizing.
+- `AppShell.sidebar` is a desktop sidebar and, below 900px, a framework-owned
+  flyout with its own menu and close icon buttons. Never add a second hamburger or
+  close button. Use `mobileSidebarTrigger={false}` plus `<AppSidebarTrigger />`
+  to move the menu button into your header, or set both `mobileSidebarTrigger`
+  and `mobileSidebarDismiss` to `false` when the sidebar is desktop-only.
+- Never draw an app-owned launch or loading screen with a centered logo. Hold the
+  Homeframe splash with `useHomeframeReadiness().hold(...)` or use
+  `HomeframeSplash`; anything else drops the logo below the startup image.
+- For app padding that must clear the software keyboard, use
+  `--hf-keyboard-overlap` (the part of the shell the keyboard covers), not
+  `--hf-keyboard-height`.
 - Use `HomeframeInput`, `HomeframeTextarea`, or `HomeframeSelect` for editable
   controls. All rendered editable text must be at least 16 CSS px.
 - Use the Homeframe router, `Link`/`NavLink`, route scroll restoration, and URL

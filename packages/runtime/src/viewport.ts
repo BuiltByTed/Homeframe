@@ -88,6 +88,8 @@ const DOCK_KEYBOARD_TARGET_SELECTOR = [
 ].join(', ');
 const KEYBOARD_SURFACE_SELECTOR = '[data-hf-keyboard-surface]';
 const KEYBOARD_SCROLL_SELECTOR = '[data-hf-keyboard-scroll]';
+/** Longest residual keyboard geometry accepted after editable focus is gone. */
+const UNFOCUSED_KEYBOARD_LIMIT_MS = 1_000;
 
 const defaultViewport: HomeframeViewportSnapshot = {
   width: 0,
@@ -160,6 +162,9 @@ export class ViewportController {
   private keyboardSettling = false;
   private userOwnsKeyboardScroll = false;
   private correctingKeyboardScroll = false;
+  /** When an unfocused page first reported residual keyboard geometry. */
+  private unfocusedKeyboardSince = 0;
+  private unfocusedKeyboardTimer = 0;
   /** Native points exposed by an edge-to-edge standalone scene but omitted
    * from WebKit's closed visual/layout viewport. */
   private installedFrameInset = 0;
@@ -447,6 +452,7 @@ export class ViewportController {
     this.editableScrollDrag = null;
     this.editablePointerTap = null;
     this.stopKeyboardCorrection();
+    this.clearUnfocusedKeyboardTimer();
     this.keyboardAnchor = null;
     this.setKeyboardTarget('none');
     this.keyboardMotion = 'idle';
@@ -618,6 +624,7 @@ export class ViewportController {
   }
 
   private setKeyboardTarget(target: KeyboardTarget): void {
+    const changed = this.keyboardTarget !== target;
     this.keyboardTarget = target;
     const root = document.documentElement;
     root.dataset.hfKeyboardTarget = target;
@@ -625,6 +632,11 @@ export class ViewportController {
       '--hf-dock-keyboard-offset',
       target === 'dock' ? `${Math.max(0, this.snapshot.keyboard.height)}px` : '0px',
     );
+    // The target selects stable or visual shell geometry. Republish both
+    // together so the shell height and keyboard overlap can never disagree.
+    if (changed && this.abortController && this.snapshot.revision > 0) {
+      this.writeCss(this.snapshot);
+    }
   }
 
   private focusEditable(element: HTMLElement): void {
@@ -700,6 +712,11 @@ export class ViewportController {
     if (this.keyboardCorrectionTimer) window.clearTimeout(this.keyboardCorrectionTimer);
     this.keyboardCorrectionFrame = 0;
     this.keyboardCorrectionTimer = 0;
+  }
+
+  private clearUnfocusedKeyboardTimer(): void {
+    if (this.unfocusedKeyboardTimer) window.clearTimeout(this.unfocusedKeyboardTimer);
+    this.unfocusedKeyboardTimer = 0;
   }
 
   private activeScrollView(): HTMLElement | null {
@@ -793,12 +810,36 @@ export class ViewportController {
       && movingVisualReduction;
     const hasVirtualKeyboard = virtualKeyboardHeight > 0
       && (Boolean(this.focusedEditable) || previousActive);
-    const keyboardHeight = hasVirtualKeyboard
+    let keyboardHeight = hasVirtualKeyboard
       ? virtualKeyboardHeight
       : inferredOpen || inferredClosing ? visualKeyboardHeight : 0;
-    const keyboardSource = hasVirtualKeyboard
+    let keyboardSource = hasVirtualKeyboard
       ? 'virtual-keyboard' as const
       : inferredOpen || inferredClosing ? 'visual-viewport' as const : 'none' as const;
+
+    // Without an editable, keyboard geometry can only be a closing animation.
+    // WebKit sometimes leaves the visual viewport reduced after the keyboard
+    // has gone; following that indefinitely keeps the opaque keyboard mask up
+    // as a blank band over the page. Bound the residual to a closing window.
+    if (keyboardHeight > 0 && !this.focusedEditable && previousActive) {
+      const now = performance.now();
+      if (!this.unfocusedKeyboardSince) {
+        this.unfocusedKeyboardSince = now;
+        this.clearUnfocusedKeyboardTimer();
+        this.unfocusedKeyboardTimer = window.setTimeout(() => {
+          this.unfocusedKeyboardTimer = 0;
+          this.scheduleMeasure();
+        }, UNFOCUSED_KEYBOARD_LIMIT_MS + 20);
+      }
+      if (now - this.unfocusedKeyboardSince >= UNFOCUSED_KEYBOARD_LIMIT_MS) {
+        keyboardHeight = 0;
+        keyboardSource = 'none';
+      }
+    } else if (this.focusedEditable || keyboardHeight === 0) {
+      this.unfocusedKeyboardSince = 0;
+      this.clearUnfocusedKeyboardTimer();
+    }
+    const residualExpired = keyboardHeight === 0 && this.unfocusedKeyboardSince > 0;
 
     let keyboardPhase: KeyboardPhase;
     if (keyboardHeight > 0) {
@@ -806,6 +847,8 @@ export class ViewportController {
       else keyboardPhase = previousOpen && closeEnough(keyboardHeight, this.snapshot.keyboard.height)
           ? 'open'
           : 'opening';
+    } else if (residualExpired) {
+      keyboardPhase = 'closed';
     } else {
       keyboardPhase = previousOpen || this.snapshot.keyboard.phase === 'closing'
         ? 'closing'
@@ -927,6 +970,14 @@ export class ViewportController {
     style.setProperty(
       '--hf-shell-height',
       px(useStableShellGeometry ? Math.max(snapshot.stableHeight, visualBottom) : visualBottom),
+    );
+    // The part of the shell the keyboard actually covers. A stable shell keeps
+    // its full height, so the keyboard covers its bottom. A visual (browser
+    // tab) shell already ends at the keyboard; subtracting the keyboard again
+    // painted the opaque keyboard mask and scroll spacer over visible content.
+    style.setProperty(
+      '--hf-keyboard-overlap',
+      px(useStableShellGeometry ? snapshot.keyboard.height : 0),
     );
     style.setProperty('--hf-stable-width', px(snapshot.stableWidth));
     style.setProperty('--hf-stable-height', px(snapshot.stableHeight));

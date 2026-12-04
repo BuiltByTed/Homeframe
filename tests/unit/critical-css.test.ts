@@ -32,6 +32,17 @@ describe('Homeframe critical CSS', () => {
     expect(css).not.toMatch(/#homeframe-boot-splash\{[^}]*padding:/);
   });
 
+  it('anchors installed iOS splash surfaces to a physical-screen canvas without viewport offsets', () => {
+    const css = criticalCss(config());
+
+    expect(css).toContain(':root[data-hf-splash-canvas=screen] #homeframe-boot-splash{top:auto;bottom:0;height:var(--hf-splash-canvas-height)}');
+    expect(css).toContain(':root[data-hf-splash-canvas=screen] [data-hf-react-splash]{position:fixed;inset:auto 0 0;height:var(--hf-splash-canvas-height)}');
+    // The logo is centered by the canvas itself; no translation may depend on
+    // live viewport measurements or viewport units that settle after launch.
+    expect(css).not.toMatch(/#homeframe-boot-splash img\{[^}]*transform/);
+    expect(css).not.toContain('--hf-splash-offset-y');
+  });
+
   it('paints the configured launch background before application CSS loads', () => {
     const css = criticalCss(config());
 

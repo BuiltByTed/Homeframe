@@ -386,8 +386,14 @@ It MUST expose the following CSS variables on the root:
 --hf-safe-bottom          --hf-safe-left
 --hf-effective-safe-bottom
 --hf-keyboard-height      --hf-keyboard-open
+--hf-keyboard-overlap
 --hf-header-height        --hf-bottom-height
 ```
+
+`--hf-keyboard-overlap` MUST equal the part of the shell covered by the
+keyboard: the keyboard height while the shell keeps stable geometry, and zero
+while the shell already ends at the visual viewport. Keyboard masks, scroll
+spacers, and focus reveal MUST use it instead of the raw keyboard height.
 
 Safe-area variables MUST be derived from `env(safe-area-inset-*)` through a CSS
 probe when numeric JS state is needed. They MUST remain CSS-native for layout so

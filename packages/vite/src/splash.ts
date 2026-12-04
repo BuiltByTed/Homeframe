@@ -22,7 +22,7 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
     root.dataset.hfSplashEnabled = String(policy.enabled
       && (installed ? mobile || policy.desktopApps : policy.browserTabs));
   }
-  let geometryKey = '';
+  const iPhone = /iPhone|iPod/i.test(nav.userAgent);
   function updateGeometry(): void {
     if (nav.standalone !== true || policy.translucent) return;
     // iOS exposes physical orientation independently of a keyboard-reduced
@@ -35,25 +35,26 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
     const longEdge = Math.max(screen.width, screen.height);
     const width = landscape ? longEdge : shortEdge;
     const height = landscape ? shortEdge : longEdge;
-    const key = `${width}:${height}:${window.innerWidth}:${window.innerHeight}`;
-    if (key === geometryKey) return;
-    // A full-screen opaque iOS window starts below the native status bar.
-    // Its large viewport (100vh) still includes that bar. Even 100dvh can keep
-    // the large height for the first web frames of a native cold launch. Read
-    // the layout viewport now, before paint, instead of waiting for CSS units
-    // to settle. The target is screenHeight / 2 minus the native content origin
-    // (screenHeight - innerHeight); subtract the grid's 50vh center to reach it.
-    // Windowed iPad apps use their own canvas instead of the whole display.
-    if (width > 0 && Math.abs(window.innerWidth - width) <= 1
-      && window.innerHeight >= height * 0.75) {
-      geometryKey = key;
-      style.setProperty('--hf-splash-offset-y', `calc(${window.innerHeight - height / 2}px - 50vh)`);
+    // The native startup image is centered on the physical screen. An opaque
+    // iOS status bar moves only the top edge of the WebView down; its bottom
+    // edge stays on the physical screen bottom. Anchoring a screen-sized canvas
+    // to the bottom of the layout viewport therefore centers the logo on the
+    // physical screen with pure CSS, with no innerHeight snapshot, viewport
+    // units, or resize event. Those can all be stale during a cold launch,
+    // which is why measuring innerHeight here left the logo low on device.
+    //
+    // iPhone Home Screen apps are always full-screen. iPad windows can be
+    // narrower or shorter than the display (Split View, Slide Over, Stage
+    // Manager) and keep their own centered canvas unless they fill the screen.
+    const fullScreen = width > 0 && height > 0 && (iPhone
+      || (Math.abs(window.innerWidth - width) <= 1 && window.innerHeight >= height * 0.75));
+    if (fullScreen) {
+      root.dataset.hfSplashCanvas = 'screen';
+      style.setProperty('--hf-splash-canvas-height', `${height}px`);
       style.setProperty('--hf-splash-logo-size', `${shortEdge * 0.22}px`);
     } else {
-      // Do not cache incomplete initial geometry: iOS can settle innerHeight
-      // without changing the width or physical orientation.
-      geometryKey = '';
-      style.removeProperty('--hf-splash-offset-y');
+      delete root.dataset.hfSplashCanvas;
+      style.removeProperty('--hf-splash-canvas-height');
       style.removeProperty('--hf-splash-logo-size');
     }
   }

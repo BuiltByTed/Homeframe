@@ -83,9 +83,9 @@ export interface AppShellProps extends HTMLAttributes<HTMLDivElement> {
   headerPlacement?: AppHeaderPlacement;
   /** Replaces the default menu button shown when the sidebar is fully hidden. */
   sidebarReveal?: ReactNode;
-  /** Replaces the unstyled mobile Menu button. Pass false to render the trigger elsewhere. */
+  /** Replaces the default mobile menu icon button. Pass false to render `AppSidebarTrigger` in your own header instead. */
   mobileSidebarTrigger?: ReactNode | false;
-  /** Replaces the unstyled mobile close button inside the flyout. Pass false to omit it. */
+  /** Replaces the default close icon button inside the mobile flyout. Pass false to omit it. */
   mobileSidebarDismiss?: ReactNode | false;
   mobileSidebarOpen?: boolean;
   defaultMobileSidebarOpen?: boolean;
@@ -122,8 +122,32 @@ export function useAppSidebar(): AppSidebarController {
   };
 }
 
+function SidebarMenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+function SidebarCloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+/**
+ * Toggles the mobile sidebar flyout. Without children it renders a styled
+ * 44px menu icon; pass children to supply your own content and styling.
+ * Inside an `AppShell` with a sidebar it is hidden at the desktop breakpoint,
+ * where the sidebar is always on screen.
+ */
 export function AppSidebarTrigger({
-  children = 'Menu',
+  children,
   onClick,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -133,6 +157,7 @@ export function AppSidebarTrigger({
       type="button"
       {...props}
       data-hf-sidebar-trigger=""
+      data-hf-sidebar-icon-button={children == null ? '' : undefined}
       aria-controls={props['aria-controls'] ?? sidebar.sidebarId}
       aria-expanded={sidebar.mobileOpen}
       aria-label={props['aria-label'] ?? (sidebar.mobileOpen ? 'Close navigation' : 'Open navigation')}
@@ -141,13 +166,17 @@ export function AppSidebarTrigger({
         if (!event.defaultPrevented) sidebar.toggleMobile();
       }}
     >
-      {children}
+      {children ?? <SidebarMenuIcon />}
     </button>
   );
 }
 
+/**
+ * Closes the mobile sidebar flyout. Without children it renders a styled 44px
+ * close icon; pass children to supply your own content and styling.
+ */
 export function AppSidebarDismiss({
-  children = 'Close navigation',
+  children,
   onClick,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -157,12 +186,14 @@ export function AppSidebarDismiss({
       type="button"
       {...props}
       data-hf-sidebar-dismiss=""
+      data-hf-sidebar-icon-button={children == null ? '' : undefined}
+      aria-label={props['aria-label'] ?? (children == null ? 'Close navigation' : undefined)}
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) sidebar.closeMobile();
       }}
     >
-      {children}
+      {children ?? <SidebarCloseIcon />}
     </button>
   );
 }
@@ -319,6 +350,7 @@ export function AppShell({
       'data-hf-header-placement': desktopLayout ? headerPlacement : undefined,
       'data-hf-header-overlay': headerOverlay || undefined,
       'data-hf-mobile-sidebar-open': desktopLayout ? String(mobileOpen) : undefined,
+      'data-hf-has-mobile-sidebar-trigger': desktopLayout && mobileSidebarTrigger !== false ? 'true' : undefined,
       'data-hf-has-dock': bottom == null ? 'false' : 'true',
       'data-hf-bottom-keyboard-policy': bottom == null ? undefined : dockPolicy,
     },
@@ -683,10 +715,13 @@ function revealInside(scroller: HTMLElement | null, element: Element): void {
   const scrollerBounds = scroller.getBoundingClientRect();
   const viewport = element.closest<HTMLElement>('[data-hf-viewport]');
   const viewportBottom = viewport?.getBoundingClientRect().bottom ?? scrollerBounds.bottom;
-  const keyboardHeight = Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue('--hf-keyboard-height'),
+  // Only the part of the shell the keyboard covers. A browser-tab shell already
+  // ends at the keyboard, so subtracting the full keyboard height again would
+  // reveal controls far too high and scroll blank space into view.
+  const keyboardOverlap = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--hf-keyboard-overlap'),
   ) || 0;
-  const visibleBottom = Math.min(scrollerBounds.bottom, viewportBottom - keyboardHeight);
+  const visibleBottom = Math.min(scrollerBounds.bottom, viewportBottom - keyboardOverlap);
   const margin = 12;
   if (bounds.bottom > visibleBottom - margin) {
     scroller.scrollBy({ top: bounds.bottom - visibleBottom + margin, behavior: 'smooth' });
