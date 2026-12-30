@@ -141,7 +141,7 @@ The router's default `historyMode: 'auto'` uses ordinary History API entries in 
 ### iPhone Duo navigation
 
 Pass the primary links to `AppShell.navigation` once. The [starter](./packages/scaffold/template/src/App.tsx)
-uses this slot from [0.1.20](./docs/release-0.1.20.md). Use [0.1.22](./docs/release-0.1.22.md) or later for smaller Home Screen windows. Existing apps can move their tab bar from `bottom` to `navigation`
+uses this slot from [0.1.20](./docs/release-0.1.20.md). Use [0.1.23](./docs/release-0.1.23.md) or later for full-height installation and Split View. Existing apps can move their tab bar from `bottom` to `navigation`
 and leave any composer in `bottom`.
 
 ```tsx
@@ -156,16 +156,17 @@ and leave any composer in `bottom`.
 
 | Window | Primary links | `data-hf-navigation-layout` |
 | --- | --- | --- |
-| Installed iPhone Duo, closed or compact split view | Vertical rail on the right | `right-rail` |
+| Installed iPhone Duo, closed or right Split View pane | Vertical rail on the right | `right-rail` |
+| Installed iPhone Duo, left Split View pane | Vertical rail on the left | `left-rail` |
 | Installed iPhone Duo, open in either orientation | Docked sidebar on the left | `sidebar` |
 | Other windows, including Safari tabs | Bottom dock, unless a desktop sidebar is docked | `bottom` or `sidebar` |
 
-The composer stays at the bottom in all three layouts. Use `bottomAttachment`
+The composer stays at the bottom in each layout. Use `bottomAttachment`
 for a row that overlays content above the dock. It follows the bottom edge
 when navigation moves to the side and no dock remains.
 
 Style the links in a single column inside `[data-hf-navigation-rail]` and
-`[data-hf-sidebar]`. Homeframe reserves the right rail, handles safe areas and
+`[data-hf-sidebar]`. Homeframe reserves the rail, handles safe areas and
 scrolls long menus. The default `--hf-navigation-rail-width` is 68px. An
 explicit `sidebar` supplies the wider menu on the open Duo and on desktop.
 Without `navigation`, the existing `bottom` and `sidebar` behavior is unchanged.

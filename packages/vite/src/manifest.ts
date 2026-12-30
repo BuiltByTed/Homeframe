@@ -102,6 +102,9 @@ export function validateConfig(config: HomeframeConfig): void {
     && !['default', 'black', 'black-translucent'].includes(config.splash.appleStatusBarStyle)) {
     errors.push('splash.appleStatusBarStyle must be default, black, or black-translucent. Use default for iOS header-blur compliance.');
   }
+  if (config.splash?.iphoneDuoFullHeight && (config.splash.appleStatusBarStyle ?? 'default') !== 'default') {
+    errors.push('splash.iphoneDuoFullHeight requires the default status bar for other devices.');
+  }
   if (!isPathWithinScope(app.startUrl, app.scope)) {
     errors.push(`app.startUrl (${app.startUrl}) must be inside app.scope (${app.scope}).`);
   }

@@ -212,6 +212,14 @@ export class ViewportController {
     this.createSafeAreaProbe();
 
     const schedule = () => this.scheduleMeasure();
+    // A Split View side swap can leave both viewports unchanged while the
+    // status indicators move into or out of this pane. The fixed probe's
+    // content box tracks the insets even if WebKit sends no resize event.
+    if (this.isIosStandalone() && this.safeAreaProbe && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(schedule);
+      observer.observe(this.safeAreaProbe);
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
     const scheduleKeyboardViewportChange = () => {
       this.scheduleMeasure();
       // VisualViewport emits scroll/resize events during an ordinary finger

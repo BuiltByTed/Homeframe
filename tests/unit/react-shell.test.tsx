@@ -695,8 +695,10 @@ describe('iPhone Duo navigation', () => {
     ['installed', 385, 609, null],
     ['installed', 768, 1024, null],
     ['safari', 466, 678, null],
+    ['safari', 469, 669, null],
     ['safari', 951, 669, null],
     ['android', 466, 678, null],
+    ['android', 469, 669, null],
     ['android', 669, 951, null],
   ] as const)('classifies %s at %i × %i as %s', (mode, width, height, expected) => {
     setupWindow(width, height, mode);
@@ -730,6 +732,51 @@ describe('iPhone Duo navigation', () => {
     expect(hook.result.current).toBeNull();
   });
 
+  it('moves a single rail between equal-size split panes as the status inset settles', async () => {
+    setupWindow(469, 669);
+    vi.stubGlobal('screen', { width: 466, height: 678 });
+    const visual = Object.assign(new EventTarget(), { width: 469, height: 669 });
+    vi.stubGlobal('visualViewport', visual);
+    const { container } = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppViewport>
+          <AppShell navigation={<nav>Tabs</nav>} sidebar={<nav>Library</nav>}>
+            <AppScrollView>
+              <HomeframeInput aria-label="Search" style={{ fontSize: 16 }} />
+            </AppScrollView>
+          </AppShell>
+        </AppViewport>
+      </HomeframeProvider>,
+    );
+    const shell = container.querySelector('[data-hf-shell]')!;
+    const route = shell.querySelector('[data-hf-scroll-view]')!;
+    const nav = screen.getByRole('navigation');
+    const input = screen.getByRole('textbox');
+    const probe = document.querySelector<HTMLElement>('[data-hf-safe-area-probe]')!;
+    expect(shell).toHaveAttribute('data-hf-navigation-layout', 'left-rail');
+    route.scrollTop = 125;
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Preserved' } });
+
+    // A keyboard and a pane swap can both update the visual viewport
+    // while the layout window remains exactly 469 × 669.
+    visual.height = 426;
+    for (const [right, placement] of [[84, 'right-rail'], [0, 'left-rail']] as const) {
+      probe.style.padding = `0px ${right}px 34px 0px`;
+      act(() => { visual.dispatchEvent(new Event('resize')); });
+      await waitFor(() => expect(shell).toHaveAttribute('data-hf-navigation-layout', placement));
+      expect(shell).toHaveAttribute('data-hf-duo-layout', 'outer');
+      expect(shell.querySelector('[data-hf-sidebar], [data-hf-dock]')).toBeNull();
+      expect(screen.getByRole('navigation')).toBe(nav);
+      expect(nav.closest('[data-hf-navigation-rail]')).not.toBeNull();
+      expect(screen.getByRole('textbox')).toBe(input);
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('Preserved');
+      expect(shell.querySelector('[data-hf-scroll-view]')).toBe(route);
+      expect(route.scrollTop).toBe(125);
+    }
+  });
+
   it('moves navigation while retaining the focused composer and route scroll through a fold', () => {
     setupWindow(466, 678);
     // The old screen dimensions can remain cached while the keyboard
@@ -758,6 +805,9 @@ describe('iPhone Duo navigation', () => {
     fireEvent.change(draft, { target: { value: 'Keep this draft' } });
     for (const [width, height, event, layout, placement, region] of [
       [466, 678, 'resize', 'outer', 'right-rail', '[data-hf-navigation-rail]'],
+      [469, 669, 'resize', 'outer', 'left-rail', '[data-hf-navigation-rail]'],
+      [382, 678, 'resize', 'outer', 'right-rail', '[data-hf-navigation-rail]'],
+      [678, 466, 'resize', 'outer', 'right-rail', '[data-hf-navigation-rail]'],
       [669, 951, 'resize', 'inner', 'sidebar', '[data-hf-sidebar-content]'],
       [951, 669, 'resize', 'inner', 'sidebar', '[data-hf-sidebar-content]'],
       [466, 678, 'pageshow', 'outer', 'right-rail', '[data-hf-navigation-rail]'],

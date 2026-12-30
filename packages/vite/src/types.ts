@@ -92,6 +92,11 @@ export interface HomeframeSplashConfig {
    * Existing installations may need removal and re-addition to apply this metadata.
    */
   appleStatusBarStyle?: 'default' | 'black' | 'black-translucent';
+  /** Let new iPhone Duo Home Screen installations use the full inner display.
+   * Requires a portrait header that clears the system controls on the right.
+   * Does not change existing installations or the default on other phones.
+   */
+  iphoneDuoFullHeight?: boolean;
 }
 
 export interface HomeframePrecacheConfig {

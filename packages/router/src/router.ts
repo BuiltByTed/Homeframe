@@ -884,9 +884,9 @@ export class HomeframeRouter {
 
     // Touch hit testing favors a nearby clickable link over a narrow,
     // noninteractive gutter. Keep swipes beside the rail on their own guard.
-    surface.querySelector('[data-hf-edge-guard="forward"]')?.addEventListener(
-      'click', (event) => event.preventDefault(), { signal },
-    );
+    for (const guard of surface.querySelectorAll('[data-hf-edge-guard]')) {
+      guard.addEventListener('click', (event) => event.preventDefault(), { signal });
+    }
 
     surface.addEventListener('touchstart', (event) => {
       if (event.touches.length !== 1) return;

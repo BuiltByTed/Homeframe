@@ -10,15 +10,14 @@ type WindowSize = { width: number; height: number; top?: number; right?: number;
 async function changeDisplay(page: Page, size: WindowSize) {
   await page.setViewportSize({ width: size.width, height: size.height });
   await page.evaluate(({ top = 0, left = 0, right = 0 }) => {
-    const sheet = (document.getElementById('homeframe-runtime-vars') as HTMLStyleElement).sheet!;
-    const index = sheet.insertRule(':root {}', sheet.cssRules.length);
-    const style = (sheet.cssRules[index] as CSSStyleRule).style;
-    for (const [edge, value] of Object.entries({ top, right, bottom: 34, left })) {
-      style.setProperty('--hf-safe-' + edge, value + 'px', 'important');
-    }
+    const probe = document.querySelector<HTMLElement>('[data-hf-safe-area-probe]')!;
+    probe.style.padding = `${top}px ${right}px 34px ${left}px`;
+    window.dispatchEvent(new Event('resize'));
   }, size);
   await expect.poll(() => page.locator('[data-hf-shell]').evaluate(node => node.clientWidth))
     .toBe(size.width);
+  await expect.poll(() => page.locator('html').evaluate(node =>
+    parseFloat(getComputedStyle(node).getPropertyValue('--hf-safe-right')))).toBe(size.right ?? 0);
 }
 
 async function launchInstalled(page: Page) {
@@ -53,7 +52,9 @@ test('installed Duo moves navigation without replacing the route, focus or draft
   const original = await composer.elementHandle();
   for (const [size, layout] of [
     [{ width: 867, height: 669 }, 'sidebar'],
-    [{ width: 469, height: 669 }, 'right-rail'],
+    [{ width: 469, height: 669 }, 'left-rail'],
+    [{ width: 469, height: 669, right: 84 }, 'right-rail'],
+    [{ width: 469, height: 669 }, 'left-rail'],
     [{ width: 382, height: 678 }, 'right-rail'],
     [{ width: 669, height: 869 }, 'sidebar'],
     [{ width: 867, height: 587 }, 'sidebar'],
@@ -96,12 +97,39 @@ test('installed Duo moves navigation without replacing the route, focus or draft
     } else {
       await expect(sidebar).toHaveCount(0);
       const column = (await rail.boundingBox())!;
+      if (layout === 'left-rail') {
+        expect(column.x).toBe(0);
+        expect(geometry.attachment.left).toBe(column.width);
+        expect(geometry.header.left).toBe(column.width);
+        expect(geometry.content.left).toBe(column.width);
+        expect(geometry.content.right).toBe(size.width);
+        continue;
+      }
       expect(column.x + column.width).toBe(size.width);
       expect(geometry.attachment.right).toBe(column.x);
       expect(geometry.header.right).toBe(column.x);
       expect(geometry.content.right).toBe(column.x);
       expect(geometry.content.left).toBe('left' in size ? size.left : 0);
     }
+  }
+});
+
+test('a late change to only the Split View inset moves the existing rail', async ({ page }) => {
+  await launchInstalled(page);
+  await changeDisplay(page, { width: 469, height: 669, right: 84 });
+  const rail = page.locator('[data-hf-navigation-rail]');
+  const original = await rail.elementHandle();
+  const pane = page.locator('[data-hf-safe-area-probe]');
+  for (const [right, side] of [[0, 'left-rail'], [84, 'right-rail']] as const) {
+    await pane.evaluate((node, inset) => {
+      node.style.paddingRight = inset + 'px';
+      // WebKit needs a paint to deliver ResizeObserver for a hidden probe.
+      // Request the frame that moving an on-screen window normally produces.
+      return new Promise<void>(done => requestAnimationFrame(() => done()));
+    }, right);
+    await expect(page.locator('[data-hf-shell]')).toHaveAttribute('data-hf-navigation-layout', side);
+    expect(await original!.evaluate(node => node === document.querySelector('[data-hf-navigation-rail]'))).toBe(true);
+    expect((await rail.boundingBox())!.x).toBe(right ? 469 - right : 0);
   }
 });
 
@@ -140,33 +168,36 @@ test('a browser tab at the same widths keeps its usual navigation', async ({ pag
   }
 });
 
-test('the forward swipe beside a rail link stays on the gesture guard', async ({ page, browserName, hasTouch }) => {
-  test.skip(browserName !== 'chromium' || !hasTouch, 'Uses CDP touches in the iPhone context');
-  await launchInstalled(page);
-  await expect(page.locator('html')).toHaveAttribute('data-hf-history-mode', 'managed');
-  const link = page.locator('[data-hf-navigation-rail]').getByRole('link', { name: 'History' });
-  await link.tap();
-  await expect(page).toHaveURL(/\/history$/);
-  const box = (await link.boundingBox())!;
-  const y = box.y + box.height / 2;
-  const session = await page.context().newCDPSession(page);
-  const swipe = async (back: boolean) => {
-    for (let step = 0; step <= 8; step++) {
-      const offset = 3 + 27 * step;
-      await session.send('Input.dispatchTouchEvent', {
-        type: step ? 'touchMove' : 'touchStart',
-        touchPoints: [{ x: back ? offset : closed.width - offset, y }],
-      });
-    }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  };
-  try {
-    await swipe(true);
-    await expect(page.getByRole('heading', { name: 'Adaptive navigation' })).toBeVisible();
-    await expect(page.locator('[data-hf-edge-live]')).toHaveCount(0);
-    await swipe(false);
+for (const size of [closed, { width: 469, height: 669, right: 0 }]) {
+  test(`history swipes stay on the gesture guards beside the ${size.right ? 'right' : 'left'} rail`, async ({ page, browserName, hasTouch }) => {
+    test.skip(browserName !== 'chromium' || !hasTouch, 'Uses CDP touches in the iPhone context');
+    await launchInstalled(page);
+    await changeDisplay(page, size);
+    await expect(page.locator('html')).toHaveAttribute('data-hf-history-mode', 'managed');
+    const link = page.locator('[data-hf-navigation-rail]').getByRole('link', { name: 'History' });
+    await link.tap();
     await expect(page).toHaveURL(/\/history$/);
-  } finally {
-    await session.detach();
-  }
-});
+    const box = (await link.boundingBox())!;
+    const y = box.y + box.height / 2;
+    const session = await page.context().newCDPSession(page);
+    const swipe = async (back: boolean) => {
+      for (let step = 0; step <= 8; step++) {
+        const offset = 3 + 27 * step;
+        await session.send('Input.dispatchTouchEvent', {
+          type: step ? 'touchMove' : 'touchStart',
+          touchPoints: [{ x: back ? offset : size.width - offset, y }],
+        });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    try {
+      await swipe(true);
+      await expect(page.getByRole('heading', { name: 'Adaptive navigation' })).toBeVisible();
+      await expect(page.locator('[data-hf-edge-live]')).toHaveCount(0);
+      await swipe(false);
+      await expect(page).toHaveURL(/\/history$/);
+    } finally {
+      await session.detach();
+    }
+  });
+}

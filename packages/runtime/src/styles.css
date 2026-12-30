@@ -368,7 +368,7 @@
     place-items: center;
   }
 
-  [data-hf-shell]:is([data-hf-desktop-layout], [data-hf-navigation-layout='right-rail']) {
+  [data-hf-shell]:is([data-hf-desktop-layout], [data-hf-duo-layout='outer']) {
     & > [data-hf-header] { grid-area: header; }
     & > [data-hf-content] { grid-area: content; }
     & > [data-hf-dock] { grid-area: bottom; }
@@ -522,12 +522,12 @@
     }
   }
 
-  /* The right column spans the whole shell. It consumes the trailing inset
-   * once, leaving header, route, composer and attachments the same width.
-   * UI below the status cluster can use the otherwise empty side strip. */
+  /* The rail consumes its edge's inset once. Grid rows and overlaid
+   * controls share the same remaining space on either side of Split View. */
   [data-hf-shell][data-hf-navigation-layout='right-rail'] {
-    --hf-rail-column: max(var(--hf-navigation-rail-width), var(--hf-safe-right));
-    grid-template-columns: minmax(0, 1fr) var(--hf-rail-column);
+    --hf-rail-inset: var(--hf-safe-right);
+    --hf-rail-right: max(var(--hf-navigation-rail-width), var(--hf-rail-inset));
+    grid-template-columns: minmax(0, 1fr) var(--hf-rail-right);
     grid-template-areas:
       'header rail'
       'content rail'
@@ -547,7 +547,27 @@
       margin-left: var(--hf-safe-left);
       & > * { --hf-safe-left: 0px; }
     }
+  }
 
+  [data-hf-shell][data-hf-navigation-layout='left-rail'] {
+    --hf-rail-inset: var(--hf-safe-left);
+    --hf-rail-left: max(var(--hf-navigation-rail-width), var(--hf-rail-inset));
+    grid-template-columns: var(--hf-rail-left) minmax(0, 1fr);
+    grid-template-areas:
+      'rail header'
+      'rail content'
+      'rail bottom';
+
+    &[data-hf-header-overlay='true'] {
+      grid-template-areas: 'rail content' 'rail bottom';
+    }
+
+    & > :is([data-hf-header], [data-hf-content], [data-hf-dock], [data-hf-viewport-attachment]) {
+      --hf-safe-left: 0px;
+    }
+  }
+
+  [data-hf-shell][data-hf-duo-layout='outer'] {
     & [data-hf-sidebar-trigger] {
       display: none;
     }
@@ -555,7 +575,8 @@
     &[data-hf-header-overlay='true'] > [data-hf-header],
     & > [data-hf-viewport-attachment],
     & > [data-hf-dock]:is([data-hf-dock-placement='overlay'], [data-keyboard-policy='overlay']) {
-      right: var(--hf-rail-column);
+      left: var(--hf-rail-left, 0px);
+      right: var(--hf-rail-right, 0px);
     }
 
     & > [data-hf-navigation-rail] {
@@ -565,7 +586,7 @@
       align-items: center;
       min-width: 0;
       min-height: 0;
-      padding-top: max(8px, var(--hf-safe-top), calc(2 * var(--hf-safe-right)));
+      padding-top: max(8px, var(--hf-safe-top), calc(2 * var(--hf-rail-inset)));
       padding-bottom: max(12px, var(--hf-effective-safe-bottom));
       margin-bottom: var(--hf-keyboard-overlap);
       overflow-x: hidden;
@@ -997,8 +1018,9 @@
     right: 0;
   }
 
-  /* Keep the forward gesture in the outer gutter, clear of the rail links. */
-  :root:has([data-hf-navigation-rail]) [data-hf-edge-guard='forward'] {
+  /* Keep the outside gesture in the gutter, clear of the rail links. */
+  :root:has([data-hf-navigation-layout='right-rail']) [data-hf-edge-guard='forward'],
+  :root:has([data-hf-navigation-layout='left-rail']) [data-hf-edge-guard='back'] {
     width: 8px;
   }
 

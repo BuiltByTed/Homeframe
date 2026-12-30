@@ -22,7 +22,7 @@ import {
   type UIEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { getHomeframeRootStyle } from '@builtbyted/runtime';
+import { getHomeframeRootStyle, getViewportController } from '@builtbyted/runtime';
 import { useHomeframe } from './context.js';
 import { SidePanelLayout } from './side-panel.js';
 import { publishModalState } from './modal-state.js';
@@ -62,9 +62,9 @@ export interface AppShellProps extends HTMLAttributes<HTMLDivElement> {
   /** Viewport-attached content below the measured header; route content scrolls behind it. */
   headerAttachment?: ReactNode;
   /**
-   * Primary navigation. Uses the mobile dock, a right rail on the outer
-   * iPhone Duo display, and the sidebar on the inner display. An explicit
-   * sidebar replaces this slot whenever the sidebar is docked.
+   * Primary navigation. Uses the mobile dock, a right rail on the iPhone
+   * Duo cover, an outside rail in Split View, and the sidebar when fully
+   * open. An explicit sidebar replaces this slot whenever it is docked.
    */
   navigation?: ReactNode;
   /** Persistent bottom content such as a composer, independent of navigation. */
@@ -272,13 +272,13 @@ export function AppShell({
     navigation == null ? readStandardLayout : readLayout,
     () => 'mobile' as const,
   );
-  const rightRail = layout === 'outer';
+  const hasRail = layout === 'right-rail' || layout === 'left-rail';
   const inner = layout === 'inner';
   const sidebarContent = sidebar ?? (inner ? navigation : null);
-  const hasSidebar = sidebarContent != null && !rightRail;
+  const hasSidebar = sidebarContent != null && !hasRail;
   const mobileLayout = hasSidebar && !inner && layout !== 'desktop';
   const docked = hasSidebar && !mobileLayout;
-  const bottomNavigation = !rightRail && !docked && navigation != null;
+  const bottomNavigation = !hasRail && !docked && navigation != null;
   const hasDock = bottomNavigation || bottom != null;
   const generatedSidebarId = useId();
   const sidebarId = `hf-sidebar-${generatedSidebarId.replaceAll(':', '')}`;
@@ -365,9 +365,9 @@ export function AppShell({
     {
       ...props,
       'data-hf-shell': '',
-      'data-hf-duo-layout': rightRail || inner ? layout : undefined,
+      'data-hf-duo-layout': hasRail ? 'outer' : inner ? 'inner' : undefined,
       'data-hf-navigation-layout': navigation == null ? undefined
-        : rightRail ? 'right-rail' : docked ? 'sidebar' : 'bottom',
+        : hasRail ? layout : docked ? 'sidebar' : 'bottom',
       'data-hf-desktop-layout': hasSidebar || undefined,
       'data-hf-sidebar-layout': hasSidebar ? docked ? 'docked' : 'flyout' : undefined,
       'data-hf-sidebar-mode': hasSidebar ? mode : undefined,
@@ -423,7 +423,7 @@ export function AppShell({
         {bottomNavigation ? navigation : null}
       </ViewportDock>
     ) : null,
-    rightRail ? <div data-hf-navigation-rail="">{navigation}</div> : null,
+    hasRail ? <div data-hf-navigation-rail="">{navigation}</div> : null,
     docked && mode === 'hidden'
       ? <div data-hf-sidebar-reveal="">{sidebarReveal ?? (
           <button type="button" onClick={() => setMode('expanded')} aria-label="Show navigation">☰</button>
@@ -485,7 +485,7 @@ function subscribeToLayout(notify: () => void) {
   };
 }
 
-function readDuoLayout(): DuoLayout | null {
+function readDuoWindow(): DuoLayout | 'split' | null {
   if (typeof window === 'undefined'
     || (window.navigator as Navigator & { standalone?: boolean }).standalone !== true) return null;
   // Both fully open and fully closed report continuous posture. Read the
@@ -494,6 +494,9 @@ function readDuoLayout(): DuoLayout | null {
   const height = document.documentElement.clientHeight || window.innerHeight;
   const short = Math.min(width, height);
   const long = Math.max(width, height);
+
+  // A half-width pane is slightly wider and shorter than the 466×678 cover.
+  if (width === 469 && height === 669) return 'split';
 
   // The Home Screen host can reserve an entire edge (82–84 CSS px)
   // outside the web view. That space is absent from the safe-area insets.
@@ -516,6 +519,11 @@ function readDuoLayout(): DuoLayout | null {
   return null;
 }
 
+function readDuoLayout(): DuoLayout | null {
+  const layout = readDuoWindow();
+  return layout === 'split' ? 'outer' : layout;
+}
+
 /** Installed iOS window layout, not a hardware identifier. */
 export function useDuoLayout(): DuoLayout | null {
   return useSyncExternalStore(subscribeToLayout, readDuoLayout, () => null);
@@ -526,7 +534,13 @@ function readStandardLayout() {
 }
 
 function readLayout() {
-  return readDuoLayout() ?? readStandardLayout();
+  const layout = readDuoWindow();
+  // Both panes have identical window bounds. Only the right pane includes
+  // the status indicators, and its safe inset can settle after the resize.
+  if (layout === 'split') {
+    return getViewportController().getSnapshot().safeArea.right === 0 ? 'left-rail' : 'right-rail';
+  }
+  return layout === 'outer' ? 'right-rail' : layout ?? readStandardLayout();
 }
 
 function useMeasuredCssVariable(variable: string): MutableRefObject<HTMLElement | null> {

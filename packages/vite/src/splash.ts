@@ -70,6 +70,19 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
   window.addEventListener('resize', updateGeometry, { passive: true });
 }
 
+// Safari reads the status bar from the live document when the user adds the
+// icon. A running Home Screen app cannot change its saved presentation.
+// Match the display, never the potentially split or keyboard-reduced window.
+function prepareDuoInstall(): void {
+  const nav = navigator as Navigator & { standalone?: boolean };
+  if (nav.standalone !== false || window.devicePixelRatio !== 3) return;
+  const short = Math.min(screen.width, screen.height);
+  const long = Math.max(screen.width, screen.height);
+  if (!((short === 466 && long === 678) || (short === 669 && long === 951))) return;
+  const tag = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (tag?.content === 'default') tag.content = 'black-translucent';
+}
+
 export function splashBootstrap(config: HomeframeSplashConfig | undefined): string {
   const policy: SplashPolicy = {
     enabled: config?.enabled !== false,
@@ -77,7 +90,8 @@ export function splashBootstrap(config: HomeframeSplashConfig | undefined): stri
     desktopApps: config?.showInDesktopApps === true,
     translucent: config?.appleStatusBarStyle === 'black-translucent',
   };
-  return `(${initializeSplash.toString()})(${JSON.stringify(policy)},s);`;
+  const install = config?.iphoneDuoFullHeight === true ? `(${prepareDuoInstall.toString()})();` : '';
+  return `${install}(${initializeSplash.toString()})(${JSON.stringify(policy)},s);`;
 }
 
 export interface BootSplashMarkupOptions {

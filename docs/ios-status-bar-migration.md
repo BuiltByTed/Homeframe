@@ -39,3 +39,22 @@ manifest identity, scope, start URL, or worker URL to replace an installation.
 Protect local-only data and installation-bound sign-in state before removing an
 affected Home Screen installation. Re-add from Safari after deployment. A reload
 or service-worker update alone may not change retained native metadata.
+
+## iPhone Duo
+
+If the portrait header can share the top row with the clock, opt in with
+`splash.iphoneDuoFullHeight: true` and keep `appleStatusBarStyle: 'default'`.
+The generated document has one default status bar. In an iOS browser tab on
+a 3× Duo display (466 × 678 or 669 × 951 in either orientation), the bootstrap
+sets that tag to `black-translucent` before installation. Other displays and
+the running installed app keep the default bootstrap. Doctor checks the built
+document. Exercise the installation in Safari to verify the native result.
+
+In open portrait, keep controls clear of the upper right. A full-height
+window has a top safe inset. A shorter window can begin below the status
+area and report a zero inset. Design for both. Reserve the system controls
+only once and keep at least 44 × 44 CSS pixels for each touch target.
+
+iOS saves the presentation with the icon. An existing icon may keep the
+shorter window after an app update. Keep it until the new icon and account
+access have been verified. Never discard installation-local data to test this.

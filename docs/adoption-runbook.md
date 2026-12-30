@@ -131,7 +131,7 @@ Never reduce input text below `--hf-input-min-font-size`. This value is scale-aw
 
 ### Adapt primary navigation for iPhone Duo
 
-1. Pin `@builtbyted/homeframe` to `0.1.22` and update the lockfile. Keep the existing app identity, scope and worker URL.
+1. Pin `@builtbyted/homeframe` to `0.1.23` and update the lockfile. Keep the existing app identity, scope and worker URL.
 2. Move only the primary links to `AppShell.navigation`. Leave a persistent composer in `bottom`. A `bottomAttachment` overlays content above the dock and follows the bottom edge when the dock is absent.
 3. Keep the same shell and scroller mounted. Automatic placement uses the standard shell slots. In `manualComposition`, the app still places its own controls.
 4. Reuse the links on both displays or pass `sidebar` for a wider menu on the open Duo and desktop. Remove CSS that hides the sidebar below 900px or forces the links into a horizontal row everywhere.
@@ -161,7 +161,7 @@ for other product UI that adapts to the installed iOS window. The hook returns
 | Closed | 382 × 678, 466 × 657 or 594 × 466 | `'outer'` | `right-rail` |
 | Open | 867 × 669, 669 × 869 or 951 × 648 | `'inner'` | `sidebar` |
 
-A compact split view such as 469 × 669 also uses the right rail. iOS can reserve
+A 469 × 669 Split View pane uses `left-rail` on the left and `right-rail` on the right. Both report `outer`. Test a side swap without a resize. For a header that fits next to the clock, see [full-height installation](./ios-status-bar-migration.md#iphone-duo). iOS can reserve
 an edge outside the web view even when its safe inset is zero. Avoid exact
 dimension checks in the app. The layout follows window changes because
 `screen.width` can remain stale across a fold and [WebKit's posture API reports

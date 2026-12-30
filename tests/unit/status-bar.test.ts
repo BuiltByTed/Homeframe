@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { homeframe, type HomeframeConfig } from '@builtbyted/vite';
 import { doctorStatusBar } from '../../packages/cli/src/index.js';
 
-async function generate(style?: 'default' | 'black' | 'black-translucent', input = '<html><head></head><body></body></html>') {
+async function generate(style?: 'default' | 'black' | 'black-translucent', input = '<html><head></head><body></body></html>', iphoneDuoFullHeight = false) {
   const config: HomeframeConfig = {
     app: { id: '/', name: 'Test', shortName: 'Test', startUrl: '/', scope: '/',
       themeColor: '#112233', backgroundColor: '#112233',
       icon: resolve('examples/kitchen-sink/brand/icon.svg') },
-    splash: { generateAppleStartupImages: false, ...(style ? { appleStatusBarStyle: style } : {}) },
+    splash: { generateAppleStartupImages: false, iphoneDuoFullHeight, ...(style ? { appleStatusBarStyle: style } : {}) },
     serviceWorker: false,
   };
   const plugin = homeframe(config);
@@ -37,6 +37,43 @@ describe('iOS status-bar build contract', () => {
       Object.defineProperty(navigator, 'standalone', { configurable: true, value: false });
       delete window.__HOMEFRAME_BUILD__;
     }
+  });
+
+  it('uses full height only for opt-in installations from a Duo browser tab', async () => {
+    const { html } = await generate('default', undefined, true);
+    expect(doctorStatusBar(html)).toEqual([]);
+    const ordinary = (await generate('default')).html;
+    const original = Object.getOwnPropertyDescriptor(navigator, 'standalone');
+    try {
+      for (const [source, width, height, dpr, standalone, full] of [
+        [html, 466, 678, 3, false, true],
+        [html, 951, 669, 3, false, true],
+        [html, 669, 951, 3, false, true],
+        [html, 466, 678, 3, true, false],
+        [html, 466, 678, 3, undefined, false],
+        [html, 466, 678, 2, false, false],
+        [html, 390, 844, 3, false, false],
+        [ordinary, 466, 678, 3, false, false],
+      ] as const) {
+        vi.stubGlobal('screen', { width, height });
+        vi.stubGlobal('devicePixelRatio', dpr);
+        Object.defineProperty(navigator, 'standalone', { configurable: true, value: standalone });
+        document.documentElement.innerHTML = source;
+        new Function(document.getElementById('homeframe-bootstrap')!.textContent!)();
+        const tags = document.querySelectorAll<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
+        expect(tags).toHaveLength(1);
+        expect(tags[0]!.content).toBe(full ? 'black-translucent' : 'default');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      if (original) Object.defineProperty(navigator, 'standalone', original);
+      else Reflect.deleteProperty(navigator, 'standalone');
+      delete window.__HOMEFRAME_BUILD__;
+    }
+  });
+
+  it('rejects a conflicting global legacy status bar with Duo full height', async () => {
+    await expect(generate('black', undefined, true)).rejects.toThrow('iphoneDuoFullHeight');
   });
 
   it.each(['black', 'black-translucent'] as const)('preserves legacy %s generation but rejects compliance', async (style) => {
