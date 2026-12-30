@@ -213,6 +213,26 @@ select:focus-visible {
   box-shadow: 0 8px 30px var(--demo-shadow);
 }
 
+/* In full-height portrait, share the top row with the system controls.
+   Earlier installs have no top inset and keep the compact header. */
+:root[data-hf-orientation='portrait'] [data-hf-duo-layout='inner'] {
+  & > [data-hf-header] {
+    padding-top: 0;
+  }
+
+  &:not([data-hf-header-placement='sidebar']) > [data-hf-header] {
+    padding-right: max(var(--hf-safe-right), calc(1.8 * var(--hf-safe-top)));
+  }
+
+  &[data-hf-header-placement='content'] > [data-hf-sidebar] {
+    padding-top: 0;
+  }
+
+  & .top-bar {
+    min-height: max(58px, calc(var(--hf-safe-top) + 14px));
+  }
+}
+
 .brand-mark {
   display: grid;
   flex: 0 0 38px;

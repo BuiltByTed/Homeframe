@@ -36,6 +36,7 @@ export default defineHomeframe({
     generateAppleStartupImages: true,
     // Keep installed iOS status-bar metadata and bootstrap geometry in sync.
     appleStatusBarStyle: 'default',
+    iphoneDuoFullHeight: true,
   },
   viewport: {
     selection: 'controls-only',

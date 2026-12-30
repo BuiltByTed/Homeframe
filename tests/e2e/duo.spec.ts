@@ -18,6 +18,8 @@ async function changeDisplay(page: Page, size: WindowSize) {
     .toBe(size.width);
   await expect.poll(() => page.locator('html').evaluate(node =>
     parseFloat(getComputedStyle(node).getPropertyValue('--hf-safe-right')))).toBe(size.right ?? 0);
+  await expect.poll(() => page.locator('html').evaluate(node =>
+    parseFloat(getComputedStyle(node).getPropertyValue('--hf-safe-top')))).toBe(size.top ?? 0);
 }
 
 async function launchInstalled(page: Page) {
@@ -57,6 +59,9 @@ test('installed Duo moves navigation without replacing the route, focus or draft
     [{ width: 469, height: 669 }, 'left-rail'],
     [{ width: 382, height: 678 }, 'right-rail'],
     [{ width: 669, height: 869 }, 'sidebar'],
+    [{ width: 951, height: 669, right: 84 }, 'sidebar'],
+    [{ width: 669, height: 951, top: 82 }, 'sidebar'],
+    [{ width: 951, height: 587, right: 84 }, 'sidebar'],
     [{ width: 867, height: 587 }, 'sidebar'],
     [{ width: 594, height: 466 }, 'right-rail'],
     [open, 'sidebar'], [upright, 'sidebar'], [{ width: 951, height: 669, top: 61 }, 'sidebar'],
@@ -110,6 +115,32 @@ test('installed Duo moves navigation without replacing the route, focus or draft
       expect(geometry.header.right).toBe(column.x);
       expect(geometry.content.right).toBe(column.x);
       expect(geometry.content.left).toBe('left' in size ? size.left : 0);
+    }
+  }
+});
+
+test('the open portrait header shares the status row after rotation', async ({ page }) => {
+  await launchInstalled(page);
+  for (const size of [
+    { width: 669, height: 951, top: 82 },
+    { width: 951, height: 669, right: 84 },
+    { width: 669, height: 869 },
+    { width: 669, height: 951, top: 82 },
+  ]) {
+    await changeDisplay(page, size);
+    await expect(page.locator('[data-hf-shell]')).toHaveAttribute('data-hf-duo-layout', 'inner');
+    const header = (await page.locator('[data-hf-header]').boundingBox())!;
+    const settings = (await page.locator('.top-bar .icon-button').last().boundingBox())!;
+    expect(header.y).toBe(0);
+    expect(settings.width).toBeGreaterThanOrEqual(44);
+    expect(settings.height).toBeGreaterThanOrEqual(44);
+    if (size.top) {
+      expect(header.height).toBeLessThanOrEqual(100);
+      expect(Math.abs(settings.y + settings.height / 2 - 48)).toBeLessThan(2);
+      expect(settings.x + settings.width).toBeLessThan(521);
+    } else {
+      expect(header.height).toBeLessThanOrEqual(64);
+      expect(settings.x + settings.width).toBeGreaterThan(size.width - (size.right ?? 0) - 24);
     }
   }
 });
