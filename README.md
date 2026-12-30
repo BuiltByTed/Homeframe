@@ -141,7 +141,7 @@ The router's default `historyMode: 'auto'` uses ordinary History API entries in 
 ### iPhone Duo navigation
 
 Pass the primary links to `AppShell.navigation` once. The [starter](./packages/scaffold/template/src/App.tsx)
-uses this slot from [0.1.20](./docs/release-0.1.20.md). Existing apps can move their tab bar from `bottom` to `navigation`
+uses this slot from [0.1.20](./docs/release-0.1.20.md). Use [0.1.21](./docs/release-0.1.21.md) or later for smaller Home Screen windows. Existing apps can move their tab bar from `bottom` to `navigation`
 and leave any composer in `bottom`.
 
 ```tsx
@@ -156,7 +156,7 @@ and leave any composer in `bottom`.
 
 | Window | Primary links | `data-hf-navigation-layout` |
 | --- | --- | --- |
-| Installed iPhone Duo, closed | Vertical rail on the right | `right-rail` |
+| Installed iPhone Duo, closed or compact split view | Vertical rail on the right | `right-rail` |
 | Installed iPhone Duo, open in either orientation | Docked sidebar on the left | `sidebar` |
 | Other windows, including Safari tabs | Bottom dock, unless a desktop sidebar is docked | `bottom` or `sidebar` |
 

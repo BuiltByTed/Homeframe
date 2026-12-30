@@ -52,6 +52,12 @@ test('installed Duo moves navigation without replacing the route, focus or draft
   await composer.fill('Keep this draft');
   const original = await composer.elementHandle();
   for (const [size, layout] of [
+    [{ width: 867, height: 669 }, 'sidebar'],
+    [{ width: 469, height: 669 }, 'right-rail'],
+    [{ width: 382, height: 678 }, 'right-rail'],
+    [{ width: 669, height: 869 }, 'sidebar'],
+    [{ width: 867, height: 587 }, 'sidebar'],
+    [{ width: 594, height: 466 }, 'right-rail'],
     [open, 'sidebar'], [upright, 'sidebar'], [{ width: 951, height: 669, top: 61 }, 'sidebar'],
     [{ width: 678, height: 445, right: 84 }, 'right-rail'],
     [{ width: 678, height: 445, left: 84 }, 'right-rail'], [closed, 'right-rail'],
@@ -102,7 +108,7 @@ test('installed Duo moves navigation without replacing the route, focus or draft
 test('a browser tab at the same widths keeps its usual navigation', async ({ page }) => {
   await page.setViewportSize(closed);
   await page.goto('/?e2e=1');
-  for (const size of [closed, upright, open]) {
+  for (const size of [closed, upright, open, { width: 382, height: 678 }, { width: 867, height: 669 }, { width: 951, height: 537 }]) {
     await page.setViewportSize(size);
     await expect(page.locator('[data-hf-shell]')).toHaveAttribute(
       'data-hf-navigation-layout', size.width >= 900 ? 'sidebar' : 'bottom',

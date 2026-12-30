@@ -675,6 +675,20 @@ describe('iPhone Duo navigation', () => {
     ['installed', 669, 951, 'inner'],
     ['installed', 951, 669, 'inner'],
     ['installed', 669, 902, 'inner'],
+    ['installed', 382, 678, 'outer'],
+    ['installed', 594, 466, 'outer'],
+    ['installed', 469, 669, 'outer'],
+    ['installed', 867, 669, 'inner'],
+    ['installed', 669, 869, 'inner'],
+    ['installed', 951, 587, 'inner'],
+    ['installed', 867, 587, 'inner'],
+    ['installed', 375, 667, null],
+    ['installed', 667, 375, null],
+    ['installed', 320, 568, null],
+    ['safari', 382, 678, null],
+    ['safari', 951, 537, null],
+    ['safari', 867, 669, null],
+    ['android', 669, 869, null],
     ['installed', 390, 844, null],
     ['installed', 440, 956, null],
     ['installed', 932, 430, null],
@@ -687,6 +701,33 @@ describe('iPhone Duo navigation', () => {
   ] as const)('classifies %s at %i × %i as %s', (mode, width, height, expected) => {
     setupWindow(width, height, mode);
     expect(renderHook(useDuoLayout).result.current).toBe(expected);
+  });
+
+  it('uses the layout window during rotation, split view and cover transitions', () => {
+    setupWindow(867, 669);
+    vi.stubGlobal('screen', { width: 466, height: 678 });
+    const visual = Object.assign(new EventTarget(), { width: 867, height: 669 });
+    vi.stubGlobal('visualViewport', visual);
+    const hook = renderHook(useDuoLayout);
+    expect(hook.result.current).toBe('inner');
+    resize(469, 669);
+    expect(hook.result.current).toBe('outer');
+    // Closing the cover can briefly yield a zero-height visual viewport.
+    Object.assign(visual, { width: 382, height: 0 });
+    resize(382, 678);
+    expect(hook.result.current).toBe('outer');
+    vi.stubGlobal('innerWidth', 669);
+    vi.stubGlobal('innerHeight', 869);
+    act(() => { visual.dispatchEvent(new Event('resize')); });
+    expect(hook.result.current).toBe('inner');
+    resize(373, 665, 'orientationchange');
+    expect(hook.result.current).toBe('outer');
+    resize(951, 537, 'pageshow');
+    expect(hook.result.current).toBe('inner');
+    resize(390, 844);
+    expect(hook.result.current).toBeNull();
+    resize(1024, 768);
+    expect(hook.result.current).toBeNull();
   });
 
   it('moves navigation while retaining the focused composer and route scroll through a fold', () => {

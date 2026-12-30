@@ -110,7 +110,7 @@ theme-color, install, Apple, startup, manifest, and service-worker metadata.
 
 ## Adaptive navigation on iPhone Duo
 
-In 0.1.20, move your primary links from `AppShell.bottom` to `AppShell.navigation`.
+In 0.1.21, move your primary links from `AppShell.bottom` to `AppShell.navigation`.
 Keep the same shell and route scroller mounted as the window changes.
 
 ```tsx
@@ -120,7 +120,7 @@ Keep the same shell and route scroller mounted as the window changes.
 ```
 
 In an iOS Home Screen app, the links occupy a vertical rail on the right when
-iPhone Duo is closed and a sidebar when open in either orientation. Other
+iPhone Duo is closed or in compact split view, and a sidebar when open in either orientation. Other
 windows use the bottom dock. An optional `sidebar` replaces those links on the
 open Duo and in the desktop layout at 900px and above.
 

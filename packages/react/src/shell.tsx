@@ -457,10 +457,15 @@ function subscribeToLayout(notify: () => void) {
   // Recheck when Homeframe has measured the new layout, even on a modal route.
   window.addEventListener('resize', notify);
   window.addEventListener('pageshow', notify);
+  window.addEventListener('orientationchange', notify);
+  const visual = window.visualViewport;
+  visual?.addEventListener('resize', notify);
   window.addEventListener('homeframe:viewport-change', notify);
   return () => {
     window.removeEventListener('resize', notify);
     window.removeEventListener('pageshow', notify);
+    window.removeEventListener('orientationchange', notify);
+    visual?.removeEventListener('resize', notify);
     window.removeEventListener('homeframe:viewport-change', notify);
   };
 }
@@ -468,16 +473,31 @@ function subscribeToLayout(notify: () => void) {
 function readDuoLayout(): DuoLayout | null {
   if (typeof window === 'undefined'
     || (window.navigator as Navigator & { standalone?: boolean }).standalone !== true) return null;
-  // Both fully open and fully closed report continuous posture. WebKit can
-  // retain the old screen dimensions across a fold. Use the *layout* window
-  // (unaffected by the keyboard or pinch zoom) in either orientation, with
-  // room for the opaque status bar. Split windows keep compact navigation.
+  // Both fully open and fully closed report continuous posture. Read the
+  // current layout window, never the transient keyboard/zoom dimensions.
   const width = document.documentElement.clientWidth || window.innerWidth;
   const height = document.documentElement.clientHeight || window.innerHeight;
   const short = Math.min(width, height);
   const long = Math.max(width, height);
-  if (short >= 420 && short <= 480 && long >= 620 && long <= 700) return 'outer';
-  if (short >= 620 && short <= 690 && long >= 880 && long <= 975) return 'inner';
+
+  // The Home Screen host can reserve an entire edge (82–84 CSS px)
+  // outside the web view. That space is absent from the safe-area insets.
+  // Allow it on either axis, including after returning from another app.
+  if (short >= 570 && short <= 690 && long >= 840 && long <= 975) return 'inner';
+  if (short >= 420 && short <= 480 && long >= 570 && long <= 700) return 'outer';
+  if (short >= 380 && short <= 386 && long >= 640 && long <= 690) return 'outer';
+
+  // Zoomed covers and narrower split windows can look like a 375×667
+  // iPhone. Use either Duo screen only to disambiguate these cases.
+  // screen can keep reporting the cover across an entire unfold.
+  const screenShort = Math.min(window.screen.width, window.screen.height);
+  const screenLong = Math.max(window.screen.width, window.screen.height);
+  const duoScreen = (screenShort >= 450 && screenShort <= 480 && screenLong >= 650 && screenLong <= 700)
+    || (screenShort >= 640 && screenShort <= 690 && screenLong >= 920 && screenLong <= 975);
+  if (duoScreen) {
+    if (short >= 360 && short <= 415 && long >= 550 && long <= 700) return 'outer';
+    if (short >= 520 && short <= 690 && long >= 810 && long <= 975) return 'inner';
+  }
   return null;
 }
 
