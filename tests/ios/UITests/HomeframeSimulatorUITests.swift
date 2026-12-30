@@ -7,7 +7,12 @@ final class HomeframeSimulatorUITests: XCTestCase {
 
     @MainActor
     func testStandaloneLayout() throws {
-        let webApp = try launchHomeframe()
+        // Reuse the installed app across a fold. On the inner display,
+        // SpringBoard can expose the inactive outer display's icon frames.
+        var webApp = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+        if webApp.state != .runningForeground || !webApp.staticTexts["Homeframe"].exists {
+            webApp = try launchHomeframe()
+        }
         let appTitle = webApp.staticTexts["Homeframe"]
         XCTAssertTrue(appTitle.waitForExistence(timeout: 15))
 
@@ -21,16 +26,31 @@ final class HomeframeSimulatorUITests: XCTestCase {
         if (abs(short - 466) < 2 && abs(long - 678) < 2) ||
            (abs(short - 669) < 2 && abs(long - 951) < 2) {
             let outer = short < 500
-            let firstLink = webApp.links["Home"]
-            XCTAssertTrue(firstLink.waitForExistence(timeout: 10))
-            XCTAssertEqual(firstLink.frame.midX, lastLink.frame.midX, accuracy: 2)
-            XCTAssertLessThan(firstLink.frame.maxY, lastLink.frame.minY)
-            if outer {
-                XCTAssertGreaterThan(firstLink.frame.minX, window.maxX - 100)
-                XCTAssertLessThanOrEqual(lastLink.frame.maxX, window.maxX)
-            } else {
-                XCTAssertLessThan(firstLink.frame.maxX, window.minX + 250)
-                XCTAssertGreaterThanOrEqual(webApp.otherElements["main"].frame.minX, firstLink.frame.maxX)
+            let main = webApp.otherElements["main"].frame
+            var previous: CGRect?
+            for label in ["Home", "Keyboard", "History", "PWA"] {
+                let link = webApp.links[label]
+                XCTAssertTrue(link.exists, label)
+                let frame = link.frame
+                XCTAssertFalse(frame.isEmpty, label)
+                XCTAssertTrue(window.insetBy(dx: -1, dy: -1).contains(frame), label)
+                if let previous {
+                    XCTAssertLessThan(previous.maxY, frame.minY, label)
+                    // WebKit reports the text bounds of each link. Rail labels
+                    // are centered and expanded sidebar labels are left aligned.
+                    XCTAssertEqual(
+                        outer ? previous.midX : previous.minX,
+                        outer ? frame.midX : frame.minX, accuracy: 2, label
+                    )
+                }
+                if outer {
+                    XCTAssertGreaterThan(frame.minX, window.maxX - 100, label)
+                    XCTAssertGreaterThanOrEqual(frame.minX, main.maxX, label)
+                } else {
+                    XCTAssertLessThan(frame.maxX, window.minX + 250, label)
+                    XCTAssertLessThanOrEqual(frame.maxX, main.minX, label)
+                }
+                previous = frame
             }
         } else {
             XCTAssertEqual(window.width, 402, accuracy: 1)

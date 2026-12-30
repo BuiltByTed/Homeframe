@@ -30,9 +30,12 @@ simulator.
 Use a fresh installation with the default expanded sidebar. Target an iPhone
 Duo simulator and pass
 `-only-testing:HomeframeSimulatorUITests/HomeframeSimulatorUITests/testStandaloneLayout`.
-Run once closed, once open and once with the open display rotated. The check
-uses the system window and actual link frames. The rest of the suite targets
-the regular iPhone in the command above.
+Run once closed, then leave Homeframe in the foreground while opening and
+rotating the display. Rerun the same test after each change. If you start on
+the inner display, launch Homeframe yourself first. SpringBoard can report
+icon frames from the inactive outer display. The test checks all four links
+against the system window, their alignment and the main content bounds.
+The rest of the suite targets the regular iPhone in the command above.
 
 For the live transition, launch from the Home Screen while closed. Tap Keyboard
 on the right, enter a draft in the persistent composer and unfold without
