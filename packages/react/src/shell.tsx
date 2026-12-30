@@ -452,11 +452,16 @@ function SidePanelComposition({ panel, children }: { panel: ReactNode; children:
 export type DuoLayout = 'outer' | 'inner';
 
 function subscribeToLayout(notify: () => void) {
+  // WebKit can dispatch resize with the previous window dimensions, then
+  // resize the root and visual viewport independently during an unfold.
+  // Recheck when Homeframe has measured the new layout, even on a modal route.
   window.addEventListener('resize', notify);
   window.addEventListener('pageshow', notify);
+  window.addEventListener('homeframe:viewport-change', notify);
   return () => {
     window.removeEventListener('resize', notify);
     window.removeEventListener('pageshow', notify);
+    window.removeEventListener('homeframe:viewport-change', notify);
   };
 }
 
@@ -467,8 +472,10 @@ function readDuoLayout(): DuoLayout | null {
   // retain the old screen dimensions across a fold. Use the *layout* window
   // (unaffected by the keyboard or pinch zoom) in either orientation, with
   // room for the opaque status bar. Split windows keep compact navigation.
-  const short = Math.min(window.innerWidth, window.innerHeight);
-  const long = Math.max(window.innerWidth, window.innerHeight);
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const height = document.documentElement.clientHeight || window.innerHeight;
+  const short = Math.min(width, height);
+  const long = Math.max(width, height);
   if (short >= 420 && short <= 480 && long >= 620 && long <= 700) return 'outer';
   if (short >= 620 && short <= 690 && long >= 880 && long <= 975) return 'inner';
   return null;

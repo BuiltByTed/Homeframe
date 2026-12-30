@@ -737,6 +737,23 @@ describe('iPhone Duo navigation', () => {
     }
   });
 
+  it('observes a fold when the installed window announces resize before the layout changes', () => {
+    setupWindow(466, 657);
+    const hook = renderHook(useDuoLayout);
+    expect(hook.result.current).toBe('outer');
+    fireEvent(window, new Event('resize'));
+    const root = document.documentElement;
+    const width = vi.spyOn(root, 'clientWidth', 'get').mockReturnValue(951);
+    const height = vi.spyOn(root, 'clientHeight', 'get').mockReturnValue(648);
+    try {
+      fireEvent(window, new Event('homeframe:viewport-change'));
+      expect(hook.result.current).toBe('inner');
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
   it('uses an explicit docked sidebar in place of the rail without reserving an empty bottom dock', () => {
     setupWindow(466, 678);
     const { container } = render(
