@@ -51,7 +51,7 @@ function ApplicationShell() {
   const { scrollKey, direction, scrollBehavior, permalinkScroll } = useRouteScrollRestoration();
   return (
     <AppViewport className="app-viewport">
-      <AppShell header={<Header />} bottom={<BottomNavigation />}>
+      <AppShell header={<Header />} navigation={<PrimaryNavigation />}>
         <AppScrollView
           className="page-scroll"
           scrollKey={scrollKey}
@@ -75,11 +75,22 @@ function Header() {
   );
 }
 
-function BottomNavigation() {
+function PrimaryNavigation() {
   return (
-    <nav className="bottom-nav" aria-label="Primary navigation">
-      <NavLink to={appPath()}>Home</NavLink>
-      <NavLink to={appPath('/about')}>About</NavLink>
+    <nav className="primary-nav" aria-label="Primary navigation">
+      <NavLink to={appPath()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z" />
+        </svg>
+        Home
+      </NavLink>
+      <NavLink to={appPath('/about')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5m0-9v.25" />
+        </svg>
+        About
+      </NavLink>
     </nav>
   );
 }

@@ -61,6 +61,13 @@ export interface AppShellProps extends HTMLAttributes<HTMLDivElement> {
   headerOverlay?: boolean;
   /** Viewport-attached content below the measured header; route content scrolls behind it. */
   headerAttachment?: ReactNode;
+  /**
+   * Primary navigation. Uses the mobile dock, a right rail on the outer
+   * iPhone Duo display, and the sidebar on the inner display. An explicit
+   * sidebar replaces this slot whenever the sidebar is docked.
+   */
+  navigation?: ReactNode;
+  /** Persistent bottom content such as a composer, independent of navigation. */
   bottom?: ReactNode;
   /** Viewport-attached content above the measured bottom dock; route content scrolls behind it. */
   bottomAttachment?: ReactNode;
@@ -228,6 +235,7 @@ export function AppShell({
   header,
   headerOverlay = false,
   headerAttachment,
+  navigation,
   bottom,
   bottomAttachment,
   bottomAttachmentKeyboard = 'avoid',
@@ -259,7 +267,19 @@ export function AppShell({
   const mode = sidebarMode ?? uncontrolledMode;
   const [uncontrolledMobileOpen, setUncontrolledMobileOpen] = useState(defaultMobileSidebarOpen);
   const mobileOpen = mobileSidebarOpen ?? uncontrolledMobileOpen;
-  const mobileLayout = useMobileSidebarLayout();
+  const layout = useSyncExternalStore(
+    subscribeToLayout,
+    navigation == null ? readStandardLayout : readLayout,
+    () => 'mobile' as const,
+  );
+  const rightRail = layout === 'outer';
+  const inner = layout === 'inner';
+  const sidebarContent = sidebar ?? (inner ? navigation : null);
+  const hasSidebar = sidebarContent != null && !rightRail;
+  const mobileLayout = hasSidebar && !inner && layout !== 'desktop';
+  const docked = hasSidebar && !mobileLayout;
+  const bottomNavigation = !rightRail && !docked && navigation != null;
+  const hasDock = bottomNavigation || bottom != null;
   const generatedSidebarId = useId();
   const sidebarId = `hf-sidebar-${generatedSidebarId.replaceAll(':', '')}`;
   const sidebarRef = useRef<HTMLElement>(null);
@@ -285,7 +305,6 @@ export function AppShell({
     toggleMobile: () => setMobileOpen(!mobileOpen),
     sidebarId,
   }), [mobileOpen, mode, setMobileOpen, setMode, sidebarId]);
-  const desktopLayout = sidebar != null;
   const sidebarHidden = mobileLayout ? !mobileOpen : mode === 'hidden';
 
   useEffect(() => {
@@ -296,7 +315,7 @@ export function AppShell({
     const focusable = () => sidebarElement
       ? [...sidebarElement.querySelectorAll<HTMLElement>(focusableSelector)]
       : [];
-    requestAnimationFrame(() => (focusable()[0] ?? sidebarElement)?.focus());
+    const focusFrame = requestAnimationFrame(() => (focusable()[0] ?? sidebarElement)?.focus());
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -322,6 +341,7 @@ export function AppShell({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
@@ -345,22 +365,26 @@ export function AppShell({
     {
       ...props,
       'data-hf-shell': '',
-      'data-hf-desktop-layout': desktopLayout || undefined,
-      'data-hf-sidebar-mode': desktopLayout ? mode : undefined,
-      'data-hf-header-placement': desktopLayout ? headerPlacement : undefined,
+      'data-hf-duo-layout': rightRail || inner ? layout : undefined,
+      'data-hf-navigation-layout': navigation == null ? undefined
+        : rightRail ? 'right-rail' : docked ? 'sidebar' : 'bottom',
+      'data-hf-desktop-layout': hasSidebar || undefined,
+      'data-hf-sidebar-layout': hasSidebar ? docked ? 'docked' : 'flyout' : undefined,
+      'data-hf-sidebar-mode': hasSidebar ? mode : undefined,
+      'data-hf-header-placement': hasSidebar ? headerPlacement : undefined,
       'data-hf-header-overlay': headerOverlay || undefined,
-      'data-hf-mobile-sidebar-open': desktopLayout ? String(mobileOpen) : undefined,
-      'data-hf-has-mobile-sidebar-trigger': desktopLayout && mobileSidebarTrigger !== false ? 'true' : undefined,
-      'data-hf-has-dock': bottom == null ? 'false' : 'true',
-      'data-hf-bottom-keyboard-policy': bottom == null ? undefined : dockPolicy,
+      'data-hf-mobile-sidebar-open': mobileLayout ? String(mobileOpen) : undefined,
+      'data-hf-has-mobile-sidebar-trigger': hasSidebar && mobileSidebarTrigger !== false ? 'true' : undefined,
+      'data-hf-has-dock': String(hasDock),
+      'data-hf-bottom-keyboard-policy': hasDock ? dockPolicy : undefined,
     },
-    header == null && !desktopLayout
+    header == null && !hasSidebar
       ? <div />
       : <AppHeader safeArea={headerSafeArea}>{header}</AppHeader>,
     headerAttachment == null
       ? null
       : <ViewportAttachment anchor="header">{headerAttachment}</ViewportAttachment>,
-    desktopLayout ? (
+    hasSidebar ? (
       <aside
         ref={sidebarRef}
         id={sidebarId}
@@ -383,7 +407,7 @@ export function AppShell({
             {mobileSidebarDismiss ?? <AppSidebarDismiss />}
           </div>
         )}
-        <div data-hf-sidebar-content="">{sidebar}</div>
+        <div data-hf-sidebar-content="">{sidebarContent}</div>
         {sidebarFooter == null ? null : <div data-hf-sidebar-footer="">{sidebarFooter}</div>}
       </aside>
     ) : null,
@@ -393,18 +417,22 @@ export function AppShell({
       : <ViewportAttachment anchor="dock" keyboard={bottomAttachmentKeyboard}>
           {bottomAttachment}
         </ViewportAttachment>,
-    bottom == null
-      ? desktopLayout ? null : <div />
-      : <ViewportDock keyboard={dockPolicy} placement={bottomPlacement}>{bottom}</ViewportDock>,
-    desktopLayout && mode === 'hidden'
+    hasDock ? (
+      <ViewportDock keyboard={dockPolicy} placement={bottomPlacement}>
+        {bottom}
+        {bottomNavigation ? navigation : null}
+      </ViewportDock>
+    ) : null,
+    rightRail ? <div data-hf-navigation-rail="">{navigation}</div> : null,
+    docked && mode === 'hidden'
       ? <div data-hf-sidebar-reveal="">{sidebarReveal ?? (
           <button type="button" onClick={() => setMode('expanded')} aria-label="Show navigation">☰</button>
         )}</div>
       : null,
-    desktopLayout && mobileSidebarTrigger !== false
+    hasSidebar && mobileSidebarTrigger !== false
       ? <div data-hf-mobile-sidebar-trigger="">{mobileSidebarTrigger ?? <AppSidebarTrigger />}</div>
       : null,
-    desktopLayout && mobileLayout && mobileOpen
+    mobileLayout && mobileOpen
       ? <div
           data-hf-mobile-sidebar-scrim=""
           aria-hidden="true"
@@ -421,19 +449,42 @@ function SidePanelComposition({ panel, children }: { panel: ReactNode; children:
   return panel == null ? children : <SidePanelLayout panel={panel}>{children}</SidePanelLayout>;
 }
 
-const mobileSidebarQuery = '(max-width: 899px)';
+export type DuoLayout = 'outer' | 'inner';
 
-function useMobileSidebarLayout(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      if (typeof window === 'undefined') return () => undefined;
-      const query = window.matchMedia(mobileSidebarQuery);
-      query.addEventListener('change', notify);
-      return () => query.removeEventListener('change', notify);
-    },
-    () => typeof window !== 'undefined' && window.matchMedia(mobileSidebarQuery).matches,
-    () => false,
-  );
+function subscribeToLayout(notify: () => void) {
+  window.addEventListener('resize', notify);
+  window.addEventListener('pageshow', notify);
+  return () => {
+    window.removeEventListener('resize', notify);
+    window.removeEventListener('pageshow', notify);
+  };
+}
+
+function readDuoLayout(): DuoLayout | null {
+  if (typeof window === 'undefined'
+    || (window.navigator as Navigator & { standalone?: boolean }).standalone !== true) return null;
+  // Both fully open and fully closed report continuous posture. WebKit can
+  // retain the old screen dimensions across a fold. Use the *layout* window
+  // (unaffected by the keyboard or pinch zoom) in either orientation, with
+  // room for the opaque status bar. Split windows keep compact navigation.
+  const short = Math.min(window.innerWidth, window.innerHeight);
+  const long = Math.max(window.innerWidth, window.innerHeight);
+  if (short >= 420 && short <= 480 && long >= 620 && long <= 700) return 'outer';
+  if (short >= 620 && short <= 690 && long >= 880 && long <= 975) return 'inner';
+  return null;
+}
+
+/** Installed iOS window layout, not a hardware identifier. */
+export function useDuoLayout(): DuoLayout | null {
+  return useSyncExternalStore(subscribeToLayout, readDuoLayout, () => null);
+}
+
+function readStandardLayout() {
+  return window.matchMedia('(max-width: 899px)').matches ? 'mobile' : 'desktop';
+}
+
+function readLayout() {
+  return readDuoLayout() ?? readStandardLayout();
 }
 
 function useMeasuredCssVariable(variable: string): MutableRefObject<HTMLElement | null> {

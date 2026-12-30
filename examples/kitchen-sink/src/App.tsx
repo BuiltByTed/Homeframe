@@ -29,6 +29,7 @@ import {
   useAppSidebar,
   useAppLifecycle,
   useDisplayMode,
+  useDuoLayout,
   useHomeframeUpdate,
   useInstallCapability,
   useKeyboard,
@@ -254,7 +255,7 @@ function ApplicationShell() {
           />
         )}
         sidebarStorageKey="homeframe-demo:sidebar-mode"
-        bottom={<BottomNav />}
+        navigation={<CompactNavigation />}
         bottomKeyboard={route.match?.route.id === 'keyboard' ? 'hide' : 'avoid'}
         bottomAttachment={route.match?.route.id === 'keyboard' ? <KeyboardComposer /> : null}
         bottomAttachmentKeyboard="avoid"
@@ -283,43 +284,61 @@ function ApplicationShell() {
 function Header({ onOpenPanel }: { onOpenPanel: () => void }) {
   const keyboard = useKeyboard();
   const display = useDisplayMode();
+  const duo = useDuoLayout();
   return (
     <header className="top-bar">
       <NoCallout as="div" className="brand-mark">H</NoCallout>
       <div className="header-title">
         <strong>Homeframe</strong>
-        <span>v{__HOMEFRAME_VERSION__} · {display} · keyboard {keyboard.phase}</span>
+        <span>v{__HOMEFRAME_VERSION__} · {display}{!duo && ` · keyboard ${keyboard.phase}`}</span>
       </div>
-      <button type="button" className="icon-button" aria-label="Open side panel" title="Open side panel" onClick={onOpenPanel}>▥</button>
-      <Link to={appPath('/settings')} className="icon-button" aria-label="Settings">⚙</Link>
+      <button type="button" className="icon-button" aria-label="Open side panel" title="Open side panel" onClick={onOpenPanel}>
+        <DestinationIcon path="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM14 4v16" />
+      </button>
+      <Link to={appPath('/settings')} className="icon-button" aria-label="Settings"><SettingsIcon /></Link>
     </header>
   );
 }
 
-function BottomNav() {
+const destinations = [
+  { to: appPath(), label: 'Home', path: 'M3 10 12 3l9 7v10H15v-7H9v7H3z' },
+  { to: appPath('/keyboard'), label: 'Keyboard', path: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8' },
+  { to: appPath('/history'), label: 'History', path: 'M3 4v6h6M3.4 10a9 9 0 1 1 2 8M12 7v5l3 2' },
+  { to: appPath('/pwa'), label: 'PWA', path: 'M12 15V3m-5 5 5-5 5 5M5 11H3v9h18v-9h-2' },
+];
+
+function DestinationIcon({ path }: { path: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+function SettingsIcon() {
+  return <DestinationIcon path="M3 7h3m6 0h9M3 17h9m6 0h3M6 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0Zm6 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z" />;
+}
+
+function CompactNavigation() {
   return (
     <nav className="bottom-nav" aria-label="Primary navigation">
-      <NavLink to={appPath()}><span>⌂</span>Home</NavLink>
-      <NavLink to={appPath('/keyboard')}><span>⌨</span>Keyboard</NavLink>
-      <NavLink to={appPath('/history')}><span>⇄</span>History</NavLink>
-      <NavLink to={appPath('/pwa')}><span>◉</span>PWA</NavLink>
+      {destinations.map((item) => (
+        <NavLink key={item.to} to={item.to}>
+          <DestinationIcon path={item.path} />
+          {item.label}
+        </NavLink>
+      ))}
     </nav>
   );
 }
 
-const desktopNavigation = [
-  { to: appPath(), icon: '⌂', label: 'Home' },
-  { to: appPath('/keyboard'), icon: '⌨', label: 'Keyboard' },
-  { to: appPath('/history'), icon: '⇄', label: 'History' },
-  { to: appPath('/pwa'), icon: '◉', label: 'PWA' },
-];
-
 function DesktopSidebar() {
   return (
-    <nav className="desktop-sidebar-nav" aria-label="Desktop primary navigation">
-      {desktopNavigation.map((item) => (
+    <nav className="desktop-sidebar-nav" aria-label="Primary navigation">
+      {destinations.map((item) => (
         <NavLink key={item.to} to={item.to} title={item.label}>
-          <span className="desktop-sidebar-icon" aria-hidden="true">{item.icon}</span>
+          <span className="desktop-sidebar-icon"><DestinationIcon path={item.path} /></span>
           <AppSidebarLabel>{item.label}</AppSidebarLabel>
         </NavLink>
       ))}
@@ -339,7 +358,7 @@ function DesktopSidebarFooter({
   return (
     <div className="desktop-sidebar-footer">
       <Link to={appPath('/settings')} className="desktop-sidebar-utility" title="Settings">
-        <span className="desktop-sidebar-icon" aria-hidden="true">⚙</span>
+        <span className="desktop-sidebar-icon"><SettingsIcon /></span>
         <AppSidebarLabel>Settings</AppSidebarLabel>
       </Link>
       <div className="desktop-sidebar-modes" role="group" aria-label="Sidebar display">
@@ -411,14 +430,20 @@ function Page({ eyebrow, title, children }: { eyebrow: string; title: string; ch
 function OverviewPage() {
   const viewport = useViewport();
   const lifecycle = useAppLifecycle();
+  const duo = useDuoLayout();
   return (
-    <Page eyebrow="Reference application" title="Every rough iOS edge, in one test app">
-      <p className="lede">Install this app, rotate it, open every keyboard, swipe through history, go offline, and update it without losing the shell.</p>
+    <Page eyebrow={duo ? 'iPhone Duo' : 'Reference application'}
+      title={duo ? 'Adaptive navigation' : 'Every rough iOS edge, in one test app'}>
+      <p className="lede">{duo
+        ? 'Type a draft in Keyboard, then fold or unfold the phone. The navigation moves while your draft stays in place.'
+        : 'Install this app, rotate it, open every keyboard, swipe through history, go offline, and update it without losing the shell.'}</p>
       <div className="metric-grid">
         <Metric label="Visual viewport" value={`${viewport.width.toFixed(0)} × ${viewport.height.toFixed(0)}`} />
         <Metric label="Safe area" value={`${viewport.safeArea.top}/${viewport.safeArea.right}/${viewport.safeArea.bottom}/${viewport.safeArea.left}`} />
         <Metric label="Lifecycle" value={lifecycle.phase} />
-        <Metric label="Build" value={window.__HOMEFRAME_BUILD__?.buildId ?? 'development'} />
+        {duo
+          ? <Metric label="Navigation" value={duo === 'outer' ? 'Right rail' : 'Sidebar'} />
+          : <Metric label="Build" value={window.__HOMEFRAME_BUILD__?.buildId ?? 'development'} />}
       </div>
       <h2>Test labs</h2>
       <div className="feature-list">

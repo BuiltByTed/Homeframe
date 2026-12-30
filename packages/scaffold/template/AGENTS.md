@@ -18,9 +18,13 @@ that runbook and `homeframe.config.ts` as required project context.
   the app colors generated from `homeframe.config.ts`. Do not apply transparency,
   `backdrop-filter`, or `-webkit-backdrop-filter` to `[data-hf-header]`; style an
   inner app header instead.
-- Put fixed bottom navigation or composers in the `AppShell` `bottom` slot or a
-  `ViewportDock`/`KeyboardDock`. Do not position app-owned controls against the
-  browser viewport.
+- Pass the primary links once through `AppShell.navigation`. Homeframe moves
+  them from the usual bottom dock to a right rail on the closed iPhone Duo and
+  a sidebar on the open Duo in an installed iOS app. Keep link labels accessible
+  and tap targets at least 44 by 44 CSS pixels in every layout.
+- Put a separate composer or other persistent bottom controls in `AppShell.bottom`
+  or a `ViewportDock`/`KeyboardDock`. Do not position app-owned controls against
+  the browser viewport.
 - Put content that must remain attached below the header or above the bottom
   dock in `AppShell.headerAttachment`/`bottomAttachment`, or use one measured
   `ViewportAttachment` per edge. Compose multiple controls inside that one
@@ -44,9 +48,10 @@ that runbook and `homeframe.config.ts` as required project context.
 - Use the `AppShell.sidePanel` slot and `SidePanel` for a full-height auxiliary
   panel on either side. Keep the panel mounted and toggle `open`; Homeframe owns
   responsive push/overlay/fullscreen layout, focus, safe areas and keyboard sizing.
-- `AppShell.sidebar` is a desktop sidebar and, below 900px, a framework-owned
-  flyout with its own menu and close icon buttons. Never add a second hamburger or
-  close button. Use `mobileSidebarTrigger={false}` plus `<AppSidebarTrigger />`
+- Adding `AppShell.sidebar` alongside `navigation` supplies the open Duo menu and
+  enables the desktop sidebar. Outside Duo layouts it becomes a framework-owned
+  flyout below 900px. Never add a second hamburger or close button.
+  Use `mobileSidebarTrigger={false}` plus `<AppSidebarTrigger />`
   to move the menu button into your header, or set both `mobileSidebarTrigger`
   and `mobileSidebarDismiss` to `false` when the sidebar is desktop-only.
 - Never draw an app-owned launch or loading screen with a centered logo. Hold the
@@ -84,6 +89,8 @@ that runbook and `homeframe.config.ts` as required project context.
   scroller remains active, the top safe-area surface is opaque, and computed
   backdrop filters are `none`.
 - The bottom dock follows keyboard geometry without exposing content behind it.
+- Folding and unfolding the installed app preserves the route, draft and
+  scroller. Only one set of primary links is visible at a time.
 - A user can scroll a long route/thread while the keyboard is open without the
   framework restoring an old scroll position or oscillating the shell.
 - The native startup image and HTML splash keep the logo at the same full-screen

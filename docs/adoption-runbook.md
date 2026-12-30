@@ -95,9 +95,9 @@ Map existing UI as follows:
 | fixed top application bar | `AppHeader` or `AppShell.header` |
 | video/tools attached below the header | `AppShell.headerAttachment` or `ViewportAttachment anchor="header"` |
 | route/page scrolling | `AppScrollView` |
-| bottom navigation | `ViewportDock keyboard="avoid"` |
+| primary links in a bottom bar, right rail or sidebar | `AppShell.navigation` |
 | responsive desktop navigation | `AppShell.sidebar`, `AppShell.sidebarFooter`, and `useAppSidebar()` |
-| focused search/chat composer | `ViewportDock keyboard="avoid"` or `KeyboardDock` |
+| focused search/chat composer | `AppShell.bottom`, `ViewportDock keyboard="avoid"` or `KeyboardDock` |
 | search/composer overlaid on content | `ViewportDock placement="overlay" keyboard="avoid"` |
 | search/composer above bottom navigation | `AppShell.bottomAttachment` or `ViewportAttachment anchor="dock" keyboard="avoid"` |
 | overlay/modal portal | `HomeframePortal` |
@@ -128,6 +128,43 @@ var(--hf-input-min-font-size)
 ```
 
 Never reduce input text below `--hf-input-min-font-size`. This value is scale-aware and may exceed 16px on iOS display modes whose baseline viewport scale is below 1.
+
+### Adapt primary navigation for iPhone Duo
+
+1. Pin `@builtbyted/homeframe` to `0.1.20` and update the lockfile. Keep the existing app identity, scope and worker URL.
+2. Move only the primary links to `AppShell.navigation`. Leave a persistent composer in `bottom`. A `bottomAttachment` overlays content above the dock and follows the bottom edge when the dock is absent.
+3. Keep the same shell and scroller mounted. Automatic placement uses the standard shell slots. In `manualComposition`, the app still places its own controls.
+4. Reuse the links on both displays or pass `sidebar` for a wider menu on the open Duo and desktop. Remove CSS that hides the sidebar below 900px or forces the links into a horizontal row everywhere.
+
+```tsx
+<AppShell header={<Header />} navigation={<PrimaryNavigation />} bottom={<Composer />}>
+  <AppScrollView><RouterOutlet /></AppScrollView>
+</AppShell>
+```
+
+For a navigation component that renders `<nav className="primary-nav">`, keep
+the layout rules on the links and let Homeframe position the containers.
+
+```css
+.primary-nav { display: flex; gap: 8px; }
+.primary-nav a { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+:is([data-hf-navigation-rail], [data-hf-sidebar]) .primary-nav { flex-direction: column; }
+```
+
+Use `NavLink` for active-page semantics and preserve each link's accessible name.
+The shell exposes `data-hf-navigation-layout` for styling. Use `useDuoLayout()`
+for other product UI that adapts to the installed iOS window. The hook returns
+`null` in browser tabs and when neither display size matches.
+
+| iOS Home Screen example | Layout viewport in CSS pixels, portrait or landscape | `useDuoLayout()` | `data-hf-navigation-layout` |
+| --- | --- | --- | --- |
+| Closed | 466 × 657 or 678 × 445 | `'outer'` | `right-rail` |
+| Open | 669 × 930 or 951 × 648 | `'inner'` | `sidebar` |
+
+These are simulator examples with the default opaque status bar. Avoid exact
+dimension checks in the app. The layout follows window changes because
+`screen.width` can remain stale across a fold and [WebKit's posture API reports
+both fully open and fully closed as continuous](https://webkit.org/blog/18486/).
 
 ## 5. Adapt routing and scroll behavior
 
@@ -226,6 +263,13 @@ Then test the exact built output over trusted HTTPS:
 - light/dark, reduced motion, VoiceOver, 200% desktop zoom, and text selection/copy.
 
 For every input, record `visualViewport.scale`, `window.scrollY`, header position, dock bottom, and the focused control's visible bounds before focus, while open, while switching inputs, and after close. The expected document scroll is always zero.
+
+In the installed iPhone Duo app, start a draft on a scrolled route, unfold,
+rotate, then fold again. Check the active link, draft and scroll position. Tap
+the last navigation item with the keyboard open and closed. Verify the right
+rail clears the status controls, the sidebar remains reachable in portrait,
+and no duplicate tab bar or empty dock row appears. Repeat in a Safari tab
+and on a standard iPhone to verify the regular layout.
 
 ## 10. Roll out and roll back
 

@@ -32,7 +32,8 @@ Options:
 - a Vite + React + strict TypeScript application;
 - `@builtbyted/homeframe` with root React/router imports and the `/vite` adapter;
 - one provider/router/viewport/shell composition with an `AppScrollView`;
-- keyboard-aware bottom navigation and a safe editable-control example;
+- keyboard-aware navigation that moves from a right rail to a sidebar when an
+  installed iPhone Duo app unfolds, plus a safe editable-control example;
 - typed Homeframe configuration, generated manifest/icons/startup assets, offline
   worker, and atomic safe-point updates;
 - the matching exact framework version and `splash.appleStatusBarStyle: 'default'`,

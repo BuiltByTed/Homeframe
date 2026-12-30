@@ -12,9 +12,10 @@ The same application runs as an installable desktop Chrome PWA. Safari browser m
 | --- | --- |
 | A black, white, or translucent gap appears around the Home indicator. | Roots translucent iOS scenes in the full, keyboard-stable `100vh` canvas, measures all four safe areas, and applies the bottom inset to the dock instead of shortening the page canvas. This avoids WebKit's percentage-height blank strip and adapts to each iPhone rather than assuming a screen size. |
 | Safari content should extend behind browser chrome, but controls must remain reachable. | Browser mode paints edge-to-edge while the header, nav, and composer stay inside the usable visual viewport. |
+| Folding an iPhone Duo leaves the tabs in the wrong place. | [Adaptive navigation](#iphone-duo-navigation) moves primary links between a right rail and a sidebar while the current route stays mounted. |
 | iOS leaves a blurry/translucent strip above the app header. | `splash.appleStatusBarStyle: 'default'` generates matching installation metadata and bootstrap geometry. Keep one persistent opaque shell/header. Doctor enforces the generated contract; affected older Home Screen installations may need removal and re-addition. See the [migration guide](./docs/ios-status-bar-migration.md). |
 | A splash interrupts browser/desktop launches or its logo moves during iOS startup. | Branded splash defaults to installed mobile apps only. The native and HTML launch surfaces share artwork and physical-screen alignment, including the opaque iOS status-bar offset. Install icons default to `purpose: any`; platform masking is an explicit opt-in. |
-| Opening the keyboard moves the whole page or makes the header jump down and slide back. | The installed-app shell keeps an immutable origin and size. Homeframe captures the pre-focus scroll anchor and corrects WebKit's hidden layout-viewport pan throughout keyboard settlement; the header never follows `visualViewport.offsetTop`. |
+| Opening the keyboard moves the whole page or makes the header jump down and slide back. | The installed shell stays the same size during keyboard changes and adapts when the window resizes. Homeframe captures the pre-focus scroll anchor and corrects WebKit's hidden layout-viewport pan so the header stays in place. |
 | Bottom navigation or a text composer teleports when the keyboard opens or closes, or page content shows behind the keyboard. | `ViewportDock keyboard="avoid"` follows measured `visualViewport` geometry frame by frame, continuously removes the Home-indicator inset as the keyboard takes over that edge, and grows an opaque shell mask over the keyboard-owned rectangle. A short linear transition is used only when the browser reports one final geometry jump. |
 | Scrolling a long thread while the keyboard is open makes the app shake or snap back. | A real pointer/touch/wheel gesture transfers the internal scroller to the user. Visual Viewport events continue updating keyboard geometry but cannot restart focus settlement or restore the old scroll anchor while the user owns scrolling. |
 | Touching a field while trying to scroll opens the keyboard. | Homeframe claims WebKit's native focus action on touch/pen down, but focuses with `preventScroll` only after a completed tap. A drag beginning on a field is transferred to the app scroller and never opens the keyboard. |
@@ -137,6 +138,44 @@ Set `app.colorScheme` to `system` (the default), `light`, or `dark`. System mode
 
 The router's default `historyMode: 'auto'` uses ordinary History API entries in Safari, Chrome, and desktop PWAs. Installed iOS/iPadOS web apps use a URL-synchronized managed stack plus left-edge Back and right-edge Forward gestures because WebKit's native snapshot view can fall back to an unpaintable system-white surface. Use `historyMode: 'browser'` to opt back into the native installed gesture, or `historyMode: 'managed'` to exercise the fallback in tests.
 
+### iPhone Duo navigation
+
+Pass the primary links to `AppShell.navigation` once. The [starter](./packages/scaffold/template/src/App.tsx)
+uses this slot from [0.1.20](./docs/release-0.1.20.md). Existing apps can move their tab bar from `bottom` to `navigation`
+and leave any composer in `bottom`.
+
+```tsx
+<AppShell
+  header={<Header />}
+  navigation={<PrimaryNavigation />}
+  bottom={<Composer />}
+>
+  <AppScrollView><RouterOutlet /></AppScrollView>
+</AppShell>
+```
+
+| Window | Primary links | `data-hf-navigation-layout` |
+| --- | --- | --- |
+| Installed iPhone Duo, closed | Vertical rail on the right | `right-rail` |
+| Installed iPhone Duo, open in either orientation | Docked sidebar on the left | `sidebar` |
+| Other windows, including Safari tabs | Bottom dock, unless a desktop sidebar is docked | `bottom` or `sidebar` |
+
+The composer stays at the bottom in all three layouts. Use `bottomAttachment`
+for a row that overlays content above the dock. It follows the bottom edge
+when navigation moves to the side and no dock remains.
+
+Style the links in a single column inside `[data-hf-navigation-rail]` and
+`[data-hf-sidebar]`. Homeframe reserves the right rail, handles safe areas and
+scrolls long menus. The default `--hf-navigation-rail-width` is 68px. An
+explicit `sidebar` supplies the wider menu on the open Duo and on desktop.
+Without `navigation`, the existing `bottom` and `sidebar` behavior is unchanged.
+
+Homeframe checks the installed iOS window dimensions on resize and resume.
+[WebKit reports a continuous posture for both fully open and fully closed
+displays](https://webkit.org/blog/18486/), and `screen.width` can lag behind
+a display change. A split window or zoomed layout outside the supported sizes
+uses standard navigation. See the [migration and test guide](./docs/adoption-runbook.md#adapt-primary-navigation-for-iphone-duo).
+
 ### Responsive desktop shell
 
 Passing `sidebar` to `AppShell` enables its desktop grid at 900px while preserving the ordinary header/content/bottom layout below that breakpoint. The sidebar has an independently scrolling main region and a pinned `sidebarFooter`; it can remain expanded, collapse to an icon rail, or hide completely. Set `headerPlacement` to `sidebar`, `content`, or `full` to choose the header span. Wrap text in `AppSidebarLabel` so the framework can visually hide it in rail mode without removing accessible names.
@@ -153,9 +192,9 @@ Passing `sidebar` to `AppShell` enables its desktop grid at 900px while preservi
 </AppShell>
 ```
 
-Use `useAppSidebar()` inside the sidebar or its footer to read the current `expanded | rail | hidden` mode and call `setMode()` or `cycleMode()`. The controlled `sidebarMode` and `onSidebarModeChange` props are available when layout state belongs in application state. Override `--hf-sidebar-width` and `--hf-sidebar-rail-width` to fit the product; Homeframe narrows both from 900–1099px. Rail and hidden modes apply only on desktop.
+Use `useAppSidebar()` inside the sidebar or its footer to read the current `expanded | rail | hidden` mode and call `setMode()` or `cycleMode()`. The controlled `sidebarMode` and `onSidebarModeChange` props are available when layout state belongs in application state. Override `--hf-sidebar-width` and `--hf-sidebar-rail-width` to fit the product. Homeframe narrows both below 1100px. Rail and hidden modes apply to docked sidebars.
 
-Below 900px the sidebar becomes a mobile flyout with a backdrop. Homeframe renders a 44px menu icon button centered on the header row (the header reserves its column, so it never covers your brand or title) and a close icon button inside the flyout; both have accessible names and survive generic app `button` resets. Pass `mobileSidebarTrigger={false}` and place `<AppSidebarTrigger />` in your own header to move the menu button (it hides itself on desktop), pass a node to replace either control, or set both `mobileSidebarTrigger` and `mobileSidebarDismiss` to `false` when the sidebar is desktop-only and the app has its own mobile navigation.
+Outside adaptive Duo layouts, the sidebar becomes a mobile flyout below 900px. Homeframe reserves space in the header row for a 44px menu button and supplies a close button inside the flyout. Both have accessible names and survive generic app `button` resets. Pass `mobileSidebarTrigger={false}` and place `<AppSidebarTrigger />` in your own header to move the menu button. It hides when the sidebar docks. Pass a node to replace either control, or set both `mobileSidebarTrigger` and `mobileSidebarDismiss` to `false` to use only the primary links on small screens.
 
 For an established application whose shell DOM must remain intact during
 adoption, set `manualComposition` and place one `AppHeader`, `AppScrollView`,
@@ -244,6 +283,7 @@ Homeframe exposes state through narrowly subscribed hooks instead of injecting a
 | --- | --- |
 | `useKeyboard()` | `opening`, `open`, `closing`, or `closed`; height and geometry source |
 | `useViewport()` / `useSafeArea()` / `useDisplayMode()` | visual and stable dimensions, offsets, scale, all safe-area insets, browser/standalone/fullscreen mode |
+| `useDuoLayout()` | `'outer'` or `'inner'` for matching installed iOS windows, `null` otherwise |
 | `useNavigationGesture()` | `idle`, `tracking`, `committing`, or `cancelling`; Back/Forward direction, progress, delta, and commit threshold |
 | `useRouterSnapshot()` / `useNavigationDirection()` | URL, route match/params/data, entry key/index, push/replace/reload/Back/Forward direction, loading/error status |
 | `usePermalink()` | decoded portable view/scroll state and the share-ready URL builder |
@@ -284,22 +324,21 @@ Import the framework styles once and contain the app in its shell:
 
 ```tsx
 import '@builtbyted/homeframe/styles.css';
+import type { ReactNode } from 'react';
 import {
-  AppHeader,
   AppScrollView,
+  AppShell,
   AppViewport,
-  HomeframeInput,
   HomeframeProvider,
-  ViewportDock,
 } from '@builtbyted/homeframe';
 
-export function Root() {
+export function Root({ navigation, children }: { navigation: ReactNode; children: ReactNode }) {
   return (
     <HomeframeProvider>
       <AppViewport>
-        <AppHeader>My App</AppHeader>
-        <AppScrollView>{/* route content */}</AppScrollView>
-        <ViewportDock keyboard="avoid">{/* app-owned navigation or composer */}</ViewportDock>
+        <AppShell header="My App" navigation={navigation}>
+          <AppScrollView>{children}</AppScrollView>
+        </AppShell>
       </AppViewport>
     </HomeframeProvider>
   );

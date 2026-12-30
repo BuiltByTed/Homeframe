@@ -14,21 +14,82 @@ button,
 
 .brand-mark {
   display: grid;
+  flex: none;
   width: 38px;
   height: 38px;
   place-items: center;
 }
 
-.bottom-nav {
+.top-bar strong {
+  overflow-wrap: anywhere;
+}
+
+.primary-nav {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 8px max(12px, var(--hf-safe-right)) 8px max(12px, var(--hf-safe-left));
+  padding: 8px 12px;
 }
 
-.bottom-nav a {
+.primary-nav a {
+  min-width: 44px;
   min-height: 44px;
   padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.primary-nav svg {
+  display: none;
+}
+
+:is([data-hf-navigation-rail], [data-hf-sidebar]) .primary-nav {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+:is([data-hf-navigation-rail], [data-hf-sidebar]) .primary-nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: CanvasText;
+  font: 500 1rem/1.25 system-ui, sans-serif;
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+:is([data-hf-navigation-rail], [data-hf-sidebar]) .primary-nav svg {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:is([data-hf-navigation-rail], [data-hf-sidebar]) .primary-nav a[aria-current='page'] {
+  background: color-mix(in srgb, CanvasText 12%, transparent);
+  font-weight: 700;
+}
+
+.primary-nav a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+[data-hf-navigation-rail] .primary-nav {
+  padding-inline: 4px;
+}
+
+[data-hf-navigation-rail] .primary-nav a {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 2px;
+  font-size: 0.8125rem;
+  text-align: center;
 }
 
 .page {
@@ -54,6 +115,7 @@ button,
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 18px;
 }
@@ -66,6 +128,7 @@ button,
 
 .card p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .prose {

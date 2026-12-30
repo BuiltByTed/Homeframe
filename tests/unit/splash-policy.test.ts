@@ -38,13 +38,17 @@ function environment({ ua = 'Chrome Windows', mode = 'browser', ios = false, tou
     });
     return list;
   });
-  vi.spyOn(window, 'addEventListener').mockImplementation(() => undefined);
+  let resize: EventListener | undefined;
+  vi.spyOn(window, 'addEventListener').mockImplementation((event: string, listener: EventListenerOrEventListenerObject) => {
+    if (event === 'resize' && typeof listener === 'function') resize = listener;
+  });
   return {
     run(config?: HomeframeSplashConfig) {
       new Function('s', splashBootstrap(config))(document.documentElement.style);
       return document.documentElement.dataset.hfSplashEnabled;
     },
     mode(next: string) { mode = next; changes.forEach((listener) => listener()); },
+    resize() { resize?.(new Event('resize')); },
   };
 }
 
@@ -131,21 +135,54 @@ describe('launch policy before first paint', () => {
     expect(document.documentElement.style.getPropertyValue('--hf-splash-canvas-height')).toBe('402px');
   });
 
+  it('follows the window across a Duo display switch while screen dimensions are stale', () => {
+    property(screen, 'width', 466);
+    property(screen, 'height', 678);
+    property(window, 'innerWidth', 382);
+    property(window, 'innerHeight', 678);
+    const mobile = environment({ ua: 'iPhone', ios: true });
+    mobile.run();
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('678px');
+    property(window, 'innerHeight', 380);
+    mobile.resize();
+    expect(root.dataset.hfSplashCanvas).toBe('screen');
+
+    property(window, 'innerWidth', 669);
+    property(window, 'innerHeight', 902);
+    mobile.resize();
+    expect(root.dataset.hfSplashCanvas).toBeUndefined();
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('');
+    expect(root.style.getPropertyValue('--hf-splash-logo-size')).toBe('');
+
+    property(screen, 'width', 669);
+    property(screen, 'height', 951);
+    mobile.resize();
+    expect(root.dataset.hfSplashCanvas).toBe('screen');
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('951px');
+    expect(root.style.getPropertyValue('--hf-splash-logo-size')).toBe('147.18px');
+
+    property(window, 'innerWidth', 382);
+    property(window, 'innerHeight', 678);
+    mobile.resize();
+    expect(root.dataset.hfSplashCanvas).toBeUndefined();
+    property(screen, 'width', 466);
+    property(screen, 'height', 678);
+    mobile.resize();
+    expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('678px');
+  });
+
   it('keeps a windowed iPad splash on its own canvas until the window fills the display', () => {
     property(screen, 'width', 820);
     property(screen, 'height', 1180);
     property(window, 'innerWidth', 410);
     property(window, 'innerHeight', 1156);
     const tablet = environment({ ua: 'Macintosh', platform: 'MacIntel', touch: 5, ios: true });
-    let resize: EventListener | undefined;
-    vi.mocked(window.addEventListener).mockImplementation((event: string, listener: EventListenerOrEventListenerObject) => {
-      if (event === 'resize' && typeof listener === 'function') resize = listener;
-    });
     tablet.run();
     const root = document.documentElement;
     expect(root.dataset.hfSplashCanvas).toBeUndefined();
     property(window, 'innerWidth', 820);
-    resize?.(new Event('resize'));
+    tablet.resize();
     expect(root.dataset.hfSplashCanvas).toBe('screen');
     expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('1180px');
   });

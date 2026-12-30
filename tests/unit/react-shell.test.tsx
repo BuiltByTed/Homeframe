@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import {
   AppScrollView,
   AppHeader,
@@ -17,6 +17,7 @@ import {
   ViewportDock,
   ViewportAttachment,
   useAppSidebar,
+  useDuoLayout,
   useHomeframeReadiness,
   useHomeframeLogout,
   useHomeframeUpdate,
@@ -643,6 +644,136 @@ describe('React shell primitives', () => {
     expect(document.documentElement.dataset.hfReadinessError).toBe('true');
     expect(error).toHaveBeenCalledWith(expect.stringContaining('HF_READINESS_TIMEOUT'), expect.any(String));
     vi.useRealTimers();
+  });
+});
+
+describe('iPhone Duo navigation', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function resize(width: number, height: number, event = 'resize') {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    fireEvent(window, new Event(event));
+  }
+
+  function setupWindow(width: number, height: number, mode: 'installed' | 'safari' | 'android' = 'installed') {
+    vi.stubGlobal('navigator', mode === 'android'
+      ? { userAgent: 'Android', onLine: true }
+      : { userAgent: 'iPhone', standalone: mode === 'installed', onLine: true });
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      matches: (query === '(max-width: 899px)' && window.innerWidth <= 899)
+        || (query === '(display-mode: standalone)' && mode !== 'safari'),
+    }));
+    resize(width, height);
+  }
+
+  it.each([
+    ['installed', 466, 678, 'outer'],
+    ['installed', 678, 466, 'outer'],
+    ['installed', 669, 951, 'inner'],
+    ['installed', 951, 669, 'inner'],
+    ['installed', 669, 902, 'inner'],
+    ['installed', 390, 844, null],
+    ['installed', 440, 956, null],
+    ['installed', 932, 430, null],
+    ['installed', 385, 609, null],
+    ['installed', 768, 1024, null],
+    ['safari', 466, 678, null],
+    ['safari', 951, 669, null],
+    ['android', 466, 678, null],
+    ['android', 669, 951, null],
+  ] as const)('classifies %s at %i × %i as %s', (mode, width, height, expected) => {
+    setupWindow(width, height, mode);
+    expect(renderHook(useDuoLayout).result.current).toBe(expected);
+  });
+
+  it('moves navigation while retaining the focused composer and route scroll through a fold', () => {
+    setupWindow(466, 678);
+    // The old screen dimensions can remain cached while the keyboard
+    // independently reduces the visual viewport. Only the layout window folds.
+    vi.stubGlobal('screen', { width: 466, height: 678 });
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { width: 466, height: 398 }));
+    const { container } = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppViewport>
+          <AppShell
+            header="Header"
+            navigation={<nav aria-label="Primary"><a href="/">Home</a></nav>}
+            bottom={<HomeframeInput aria-label="Draft" style={{ fontSize: 16 }} />}
+          >
+            <AppScrollView>Route</AppScrollView>
+          </AppShell>
+        </AppViewport>
+      </HomeframeProvider>,
+    );
+    const hook = renderHook(useDuoLayout);
+    const shell = container.querySelector('[data-hf-shell]')!;
+    const scroller = container.querySelector('[data-hf-scroll-view]')!;
+    scroller.scrollTop = 150;
+    const draft = screen.getByRole('textbox');
+    draft.focus();
+    fireEvent.change(draft, { target: { value: 'Keep this draft' } });
+    for (const [width, height, event, layout, placement, region] of [
+      [466, 678, 'resize', 'outer', 'right-rail', '[data-hf-navigation-rail]'],
+      [669, 951, 'resize', 'inner', 'sidebar', '[data-hf-sidebar-content]'],
+      [951, 669, 'resize', 'inner', 'sidebar', '[data-hf-sidebar-content]'],
+      [466, 678, 'pageshow', 'outer', 'right-rail', '[data-hf-navigation-rail]'],
+      [390, 844, 'resize', null, 'bottom', '[data-hf-dock]'],
+    ] as const) {
+      resize(width, height, event);
+      expect(hook.result.current).toBe(layout);
+      expect(shell.getAttribute('data-hf-duo-layout')).toBe(layout);
+      expect(shell).toHaveAttribute('data-hf-navigation-layout', placement);
+      expect(screen.getByRole('navigation').closest(region)).not.toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('textbox')).toBe(draft);
+      expect(draft).toHaveFocus();
+      expect(draft).toHaveValue('Keep this draft');
+      expect(draft.closest('[data-hf-dock]')).not.toBeNull();
+      expect(shell.querySelector('[data-hf-scroll-view]')).toBe(scroller);
+      expect(scroller.scrollTop).toBe(150);
+    }
+  });
+
+  it('uses an explicit docked sidebar in place of the rail without reserving an empty bottom dock', () => {
+    setupWindow(466, 678);
+    const { container } = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppShell navigation={<nav>Tabs</nav>} sidebar={<nav>Library</nav>}>Route</AppShell>
+      </HomeframeProvider>,
+    );
+    const shell = container.querySelector('[data-hf-shell]')!;
+    expect(screen.getByRole('navigation')).toHaveTextContent('Tabs');
+    expect(shell.querySelector('[data-hf-sidebar], [data-hf-dock]')).toBeNull();
+    resize(669, 951);
+    expect(shell).toHaveAttribute('data-hf-sidebar-layout', 'docked');
+    expect(shell).toHaveAttribute('data-hf-has-dock', 'false');
+    expect(screen.getByRole('navigation')).toHaveTextContent('Library');
+    expect(screen.getByRole('complementary')).not.toHaveAttribute('inert');
+    expect(shell.querySelector('[data-hf-navigation-rail], [data-hf-dock]')).toBeNull();
+  });
+
+  it('leaves existing bottom and flyout slots alone without an adaptive navigation slot', () => {
+    setupWindow(466, 678);
+    const { container } = render(
+      <HomeframeProvider config={{ serviceWorker: false }}>
+        <AppShell bottom={<nav>Tabs</nav>} sidebar={<nav>Library</nav>}>Route</AppShell>
+      </HomeframeProvider>,
+    );
+    const shell = container.querySelector('[data-hf-shell]')!;
+    for (const [width, height] of [[466, 678], [669, 951]] as const) {
+      resize(width, height);
+      expect(shell).not.toHaveAttribute('data-hf-duo-layout');
+      expect(shell).not.toHaveAttribute('data-hf-navigation-layout');
+      expect(shell).toHaveAttribute('data-hf-sidebar-layout', 'flyout');
+      expect(shell.querySelector('[data-hf-sidebar]')).toHaveAttribute('inert');
+      expect(screen.getByRole('navigation').closest('[data-hf-dock]')).not.toBeNull();
+    }
+    resize(1024, 768);
+    expect(shell).toHaveAttribute('data-hf-sidebar-layout', 'docked');
+    expect(shell.querySelector('[data-hf-dock]')).toHaveTextContent('Tabs');
   });
 });
 

@@ -23,6 +23,9 @@ const appleDevices: AppleDevice[] = [
   { cssWidth: 402, cssHeight: 874, ratio: 3 },
   { cssWidth: 420, cssHeight: 912, ratio: 3 },
   { cssWidth: 440, cssHeight: 956, ratio: 3 },
+  // iPhone Duo startup images use the full outer and inner display canvases.
+  { cssWidth: 466, cssHeight: 678, ratio: 3 },
+  { cssWidth: 669, cssHeight: 951, ratio: 3 },
   { cssWidth: 744, cssHeight: 1133, ratio: 2 },
   { cssWidth: 768, cssHeight: 1024, ratio: 2 },
   { cssWidth: 810, cssHeight: 1080, ratio: 2 },
@@ -171,8 +174,10 @@ export async function generateAssets(
             fileName,
             href: joinBase(base, fileName),
             media: [
-              `(device-width: ${cssWidth}px)`,
-              `(device-height: ${cssHeight}px)`,
+              // iOS keeps device dimensions in portrait order for both
+              // orientations. Only the bitmap rotates for a landscape launch.
+              `(device-width: ${device.cssWidth}px)`,
+              `(device-height: ${device.cssHeight}px)`,
               `(-webkit-device-pixel-ratio: ${device.ratio})`,
               `(orientation: ${orientation})`,
               variant.media,

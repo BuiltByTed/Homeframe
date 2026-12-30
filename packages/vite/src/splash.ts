@@ -23,6 +23,8 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
       && (installed ? mobile || policy.desktopApps : policy.browserTabs));
   }
   const iPhone = /iPhone|iPod/i.test(nav.userAgent);
+  const launchWidth = window.innerWidth;
+  const launchDisplayWidth = screen.width;
   function updateGeometry(): void {
     if (nav.standalone !== true || policy.translucent) return;
     // iOS exposes physical orientation independently of a keyboard-reduced
@@ -43,11 +45,15 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
     // units, or resize event. Those can all be stale during a cold launch,
     // which is why measuring innerHeight here left the logo low on device.
     //
-    // iPhone Home Screen apps are always full-screen. iPad windows can be
-    // narrower or shorter than the display (Split View, Slide Over, Stage
-    // Manager) and keep their own centered canvas unless they fill the screen.
+    // After an iPhone Duo display switch, screen can keep the previous
+    // display's dimensions. Center in the current window until the display
+    // and layout widths agree again. A height-only change (e.g. the keyboard)
+    // or a stale initial viewport must leave the launch canvas alone.
+    const matchesWidth = Math.abs(window.innerWidth - width) <= 1;
+    const atLaunchWidth = window.innerWidth === launchWidth && screen.width === launchDisplayWidth;
     const fullScreen = width > 0 && height > 0 && (iPhone
-      || (Math.abs(window.innerWidth - width) <= 1 && window.innerHeight >= height * 0.75));
+      ? atLaunchWidth || matchesWidth
+      : matchesWidth && window.innerHeight >= height * 0.75);
     if (fullScreen) {
       root.dataset.hfSplashCanvas = 'screen';
       style.setProperty('--hf-splash-canvas-height', `${height}px`);

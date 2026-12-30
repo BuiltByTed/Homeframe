@@ -108,6 +108,36 @@ export default defineConfig({
 Keep `index.html` intentionally small. Homeframe generates the viewport,
 theme-color, install, Apple, startup, manifest, and service-worker metadata.
 
+## Adaptive navigation on iPhone Duo
+
+In 0.1.20, move your primary links from `AppShell.bottom` to `AppShell.navigation`.
+Keep the same shell and route scroller mounted as the window changes.
+
+```tsx
+<AppShell header={<Header />} navigation={<PrimaryNavigation />}>
+  <AppScrollView><RouterOutlet /></AppScrollView>
+</AppShell>
+```
+
+In an iOS Home Screen app, the links occupy a vertical rail on the right when
+iPhone Duo is closed and a sidebar when open in either orientation. Other
+windows use the bottom dock. An optional `sidebar` replaces those links on the
+open Duo and in the desktop layout at 900px and above.
+
+Style your links as a single column inside `[data-hf-navigation-rail]` and
+`[data-hf-sidebar]`. Keep readable labels, visible focus and 44px touch targets.
+The shell exposes `data-hf-navigation-layout` as `bottom`, `right-rail` or `sidebar`.
+Use `useDuoLayout()` from `@builtbyted/homeframe` for other UI that needs the
+installed window layout. It returns `'outer'`, `'inner'` or `null` based on the
+available dimensions. [WebKit reports both fully open and closed displays as
+continuous](https://webkit.org/blog/18486/).
+
+## Bottom controls and attachments
+
+Leave a persistent composer in `bottom`. It stays in the dock when navigation
+moves. Use `bottomAttachment` for an overlay above the dock or along the bottom
+edge when there is no dock.
+
 Dock placement and keyboard behavior compose independently. For a bottom search
 field or composer that overlays content while following the software keyboard:
 
@@ -128,7 +158,7 @@ slots:
 <AppShell
   header={<Header />}
   headerAttachment={<VideoPlayer />}
-  bottom={<BottomNavigation />}
+  navigation={<PrimaryNavigation />}
   bottomAttachment={<SearchComposer />}
   bottomAttachmentKeyboard="avoid"
 >
@@ -227,8 +257,8 @@ identity, scope and worker URL. See the
 - The document never scrolls; content scrolls in `AppScrollView`.
 - Use one `HomeframeProvider`, one router provider, and one top-level
   `AppViewport`.
-- Put persistent chrome in `AppShell`; put bottom controls in its keyboard-aware
-  bottom slot or a Homeframe dock.
+- Put primary links in `AppShell.navigation` and persistent bottom controls in
+  `AppShell.bottom` or a Homeframe dock.
 - Do not register another service worker or hand-author generated PWA metadata.
 - Do not use raw viewport measurements or device-specific safe-area constants.
 - Use Homeframe editable controls and keep editable text at least 16 CSS px.

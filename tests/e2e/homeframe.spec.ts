@@ -31,6 +31,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('paints a contained shell with safe header, scroll root, and bottom dock', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-hf-dock]')).toBeVisible();
   const layout = await page.evaluate(() => {
     const header = document.querySelector('[data-hf-header]')!.getBoundingClientRect();
     const dock = document.querySelector('[data-hf-dock]')!.getBoundingClientRect();
@@ -264,6 +266,8 @@ test('desktop fullscreen floating windows occupy the complete portal viewport', 
 });
 
 test('an avoiding composer follows the keyboard while a manual dock stays covered', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-hf-dock]')).toBeVisible();
   await navigateFromShell(page, /Keyboard/);
   const geometry = await page.evaluate(() => {
     const root = document.documentElement;
@@ -338,7 +342,8 @@ test('desktop attachments track the content column and no-dock attachments own t
     }).toBe(0);
   };
 
-  await expect(shell).toHaveAttribute('data-hf-has-dock', 'true');
+  await expect(shell).toHaveAttribute('data-hf-has-dock', 'false');
+  await expect(page.locator('[data-hf-dock]')).toHaveCount(0);
   await expectAttachmentInContentColumn();
 
   await page.getByRole('button', { name: 'Icon rail sidebar' }).click();
@@ -374,14 +379,14 @@ test('desktop attachments track the content column and no-dock attachments own t
     const runtimeRule = runtimeStyle.sheet!.cssRules[0] as CSSStyleRule;
     const previousSafeBottom = runtimeRule.style.getPropertyValue('--hf-effective-safe-bottom');
     runtimeRule.style.setProperty('--hf-effective-safe-bottom', '34px');
-    const withDock = getComputedStyle(attachment).paddingBottom;
-    element.setAttribute('data-hf-has-dock', 'false');
-    return { withDock, previousSafeBottom };
+    const withoutDock = getComputedStyle(attachment).paddingBottom;
+    element.setAttribute('data-hf-has-dock', 'true');
+    return { withoutDock, previousSafeBottom };
   });
-  expect(safePadding.withDock).toBe('0px');
+  expect(safePadding.withoutDock).toBe('34px');
   await expect.poll(() => bottomAttachment.evaluate(
     (element) => getComputedStyle(element).paddingBottom,
-  )).toBe('34px');
+  )).toBe('0px');
   await page.evaluate((previousSafeBottom) => {
     const runtimeStyle = document.getElementById('homeframe-runtime-vars') as HTMLStyleElement;
     const runtimeRule = runtimeStyle.sheet!.cssRules[0] as CSSStyleRule;

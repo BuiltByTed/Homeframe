@@ -39,7 +39,8 @@ HomeframeProvider
         └── AppShell
             ├── header: persistent application header
             ├── children: AppScrollView → RouterOutlet
-            └── bottom: persistent navigation or keyboard-aware composer
+            ├── navigation: primary links that adapt to the available space
+            └── bottom: optional keyboard-aware composer
 ```
 
 Use one instance of each root provider and viewport. A route renders inside the
@@ -148,8 +149,9 @@ support any product content. Homeframe narrows the whole app when there is room,
 overlays on narrower desktops, and fills the mobile UI; do not reproduce these
 layouts with fixed app CSS or another shell/scroller.
 
-Passing `AppShell.sidebar` enables the desktop sidebar at 900px and above. Below
-900px the same sidebar becomes a framework-owned flyout: Homeframe renders a
+Adding `AppShell.sidebar` alongside `navigation` supplies the menu on the open
+iPhone Duo and on desktops at 900px and above. Outside Duo layouts, the same
+sidebar becomes a framework-owned flyout below 900px. Homeframe renders a
 44px menu icon button centered on the header row (and reserves that space in
 the header) plus a close icon button inside the flyout. Do not add a second
 hamburger or close button, restyle `[data-hf-sidebar]` geometry, or position
@@ -183,11 +185,33 @@ The starter emits `purpose: any` install icons and does not request maskable
 treatment. Add `app.maskableIcon` only when platform masking is intentional.
 No manifest field can disable every browser or operating-system icon decoration.
 
-## 6. Add a bottom composer or navigation
+## 6. Adapt primary navigation and add a composer
 
-Pass persistent bottom UI to `AppShell`'s `bottom` slot. Homeframe wraps it in a
-keyboard-aware dock using the configured policy. Use `ViewportDock` or
-`KeyboardDock` directly only for a deliberate nested shell composition.
+Pass `navigation={<PrimaryNavigation />}` to the persistent `AppShell`. Keep the
+links in one labeled `nav` and use `NavLink` to mark the current page. To migrate
+an existing tab bar, move the links from `bottom` to `navigation`. Leave a
+composer or persistent actions in `bottom` so they stay there when the links move.
+
+| Window | Starter navigation | `data-hf-navigation-layout` on the shell |
+| --- | --- | --- |
+| Standard phone, desktop or browser tab | Bottom dock | `bottom` |
+| Installed iPhone Duo app, closed | Vertical rail on the right | `right-rail` |
+| Installed iPhone Duo app, open in either orientation | Persistent sidebar | `sidebar` |
+
+The starter reuses the same links on the inner display. Pass an explicit
+`sidebar` if the wider layout needs a different menu. Style the links inside
+`[data-hf-navigation-rail]` and `[data-hf-sidebar]` as shown in `src/styles.css`.
+Keep each target at least 44 by 44 CSS pixels, preserve visible focus and give
+each icon a text label. Homeframe owns the rail width, safe areas and placement.
+
+When other product UI needs to adapt, `useDuoLayout()` returns `'outer'` or
+`'inner'` for matching installed iOS windows and `null` otherwise. Keep the
+shell, route and scroller mounted as the layout changes. Avoid adding your own
+device checks or rendering a second navigation bar.
+
+Homeframe wraps persistent bottom UI in a keyboard-aware dock using the
+configured policy. Use `ViewportDock` or `KeyboardDock` directly only for a
+deliberate nested shell composition.
 
 Placement and keyboard behavior are separate. A search field or composer that
 must cover content without reserving a shell row uses
@@ -204,7 +228,7 @@ content scrolls behind it, use a measured viewport attachment:
 <AppShell
   header={<Header />}
   headerAttachment={<VideoPlayer />}
-  bottom={<BottomNavigation />}
+  navigation={<PrimaryNavigation />}
   bottomAttachment={<SearchComposer />}
   bottomAttachmentKeyboard="avoid"
 >
@@ -307,6 +331,9 @@ artifact in:
 - a newly installed iOS Home Screen app;
 - an existing installed app upgrading from the currently deployed version;
 - portrait and landscape on representative small and large iPhones;
+- an installed iPhone Duo app, closed, open in both orientations, then closed
+  again with a route selected and a draft in progress. Check that the last link
+  is reachable, only one menu is visible, and the draft and scroll position survive.
 - iPad full-screen and split view;
 - light/dark mode, reduced motion, VoiceOver, larger text, and 200% desktop zoom;
 - cold start, warm resume, app switching, OS-terminated restore, offline, slow

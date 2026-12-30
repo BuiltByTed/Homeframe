@@ -896,6 +896,104 @@ describe('ViewportController', () => {
     controller.stop();
   });
 
+  it.each([0, 280])('keeps a focused dock aligned across portrait folds with a %i px keyboard', async (keyboardHeight) => {
+    const viewport = installViewport();
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    vi.spyOn(performance, 'now').mockReturnValue(100);
+    const controller = new ViewportController({ settleDelaysMs: [] });
+    const dock = document.createElement('div');
+    dock.dataset.hfDock = '';
+    const input = document.createElement('input');
+    input.style.fontSize = '16px';
+    dock.append(input);
+    document.body.append(dock);
+    const resizeLayout = (width: number, height: number) => {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+    };
+    const resizeVisual = (width: number, height: number) => {
+      viewport.width = width;
+      viewport.height = height - keyboardHeight;
+      viewport.dispatchEvent(new Event('resize'));
+    };
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    resizeLayout(669, 951);
+    viewport.width = 669;
+    viewport.height = 951;
+    controller.start();
+    try {
+      input.focus();
+      resizeVisual(669, 951);
+      await nextFrame();
+      const keyboardHeights = new Set<number>();
+      controller.subscribe(() => keyboardHeights.add(controller.getSnapshot().keyboard.height));
+      for (const [width, height, first, second] of [
+        [466, 678, resizeLayout, resizeVisual],
+        [669, 951, resizeVisual, resizeLayout],
+      ] as const) {
+        // A fold need not rotate the layout. WebKit may report the new
+        // layout and visual rectangles in either order across two frames.
+        first(width, height);
+        await nextFrame();
+        second(width, height);
+        await nextFrame();
+        expect(document.activeElement).toBe(input);
+        expect(controller.getSnapshot()).toMatchObject({
+          orientation: 'portrait',
+          stableWidth: width,
+          stableHeight: height,
+          keyboard: { height: keyboardHeight, source: keyboardHeight ? 'visual-viewport' : 'none' },
+        });
+        const style = document.documentElement.style;
+        expect(style.getPropertyValue('--hf-shell-width')).toBe(`${width}px`);
+        expect(style.getPropertyValue('--hf-shell-height')).toBe(`${height}px`);
+        expect(style.getPropertyValue('--hf-dock-keyboard-offset')).toBe(`${keyboardHeight}px`);
+        expect(style.getPropertyValue('--hf-keyboard-overlap')).toBe(`${keyboardHeight}px`);
+      }
+      expect(keyboardHeights).toEqual(new Set([keyboardHeight]));
+    } finally {
+      controller.stop();
+      Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+    }
+  });
+
+  it('limits the wait for a matching visual viewport and recovers when it arrives late', async () => {
+    const viewport = installViewport();
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const controller = new ViewportController({ settleDelaysMs: [] });
+    const input = document.createElement('input');
+    input.style.fontSize = '16px';
+    document.body.append(input);
+    controller.start();
+    try {
+      input.focus();
+      viewport.height = 544;
+      viewport.dispatchEvent(new Event('resize'));
+      await nextFrame();
+      Object.defineProperty(window, 'innerWidth', { value: 380, configurable: true });
+      Object.defineProperty(window, 'innerHeight', { value: 655, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await nextFrame();
+      expect(controller.getSnapshot().stableHeight).toBe(844);
+      now.mockReturnValue(200);
+      await nextFrame();
+      expect(controller.getSnapshot().stableHeight).toBe(655);
+      viewport.width = 380;
+      viewport.height = 355;
+      viewport.dispatchEvent(new Event('resize'));
+      await nextFrame();
+      expect(controller.getSnapshot()).toMatchObject({
+        stableWidth: 380, stableHeight: 655, keyboard: { height: 300 },
+      });
+    } finally {
+      controller.stop();
+      Object.defineProperty(navigator, 'standalone', { value: false, configurable: true });
+    }
+  });
+
   it('self-corrects orientation without depending on an orientationchange event', async () => {
     const viewport = installViewport();
     const controller = new ViewportController({ settleDelaysMs: [1, 2] });

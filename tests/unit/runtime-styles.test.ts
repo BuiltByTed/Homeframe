@@ -3,6 +3,11 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const styles = await readFile(resolve(process.cwd(), 'packages/runtime/src/styles.css'), 'utf8');
+// Limit nested selector checks to the docked shell. A flyout must not inherit
+// the stored desktop mode or reserve an attachment offset.
+const dockedStyles = [...styles.matchAll(
+  /\[data-hf-shell\]\[data-hf-sidebar-layout='docked'\]\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g,
+)].map((match) => match[1]).join('\n');
 
 describe('runtime structural CSS', () => {
   it('adds keyboard-overlap trailing range to content scroll views', () => {
@@ -21,9 +26,10 @@ describe('runtime structural CSS', () => {
     expect(styles).toMatch(/\[data-hf-sidebar-footer\]\s*\{[^}]*grid-row:\s*3/s);
   });
 
-  it('applies desktop rail and hidden sidebar modes only at the desktop breakpoint', () => {
-    expect(styles).toMatch(/@media \(min-width: 900px\)\s*\{\s*\[data-hf-sidebar-mode='rail'\] \[data-hf-sidebar-label\]/s);
-    expect(styles).toMatch(/@media \(min-width: 900px\)\s*\{[^@]*\[data-hf-sidebar-mode='hidden'\] \[data-hf-sidebar\]\s*\{[^}]*opacity:\s*0/s);
+  it('applies rail and hidden sidebar modes to the docked layout at any width', () => {
+    expect(dockedStyles).toMatch(/&\[data-hf-sidebar-mode='rail'\] \[data-hf-sidebar-label\]\s*\{[^}]*clip:\s*rect\(0 0 0 0\)/s);
+    expect(dockedStyles).toMatch(/&\[data-hf-sidebar-mode='hidden'\] \[data-hf-sidebar\]\s*\{[^}]*opacity:\s*0/s);
+    expect(dockedStyles).toMatch(/& > \[data-hf-mobile-sidebar-trigger\],[^{}]*\[data-hf-mobile-sidebar-dismiss\],[^{}]*\[data-hf-sidebar-trigger\]\s*\{[^}]*display:\s*none/s);
   });
 
   it('keeps default sidebar icon buttons unlayered so element-level app button resets cannot restyle them', () => {
@@ -58,9 +64,9 @@ describe('runtime structural CSS', () => {
     expect(styles).toMatch(/data-hf-attachment-anchor='dock'\]\s*\{[^}]*bottom:\s*var\(--hf-bottom-height\)/s);
   });
 
-  it('keeps desktop attachments inside their owning content column', () => {
-    expect(styles).toMatch(/@media \(min-width: 900px\)[\s\S]*data-hf-desktop-layout[^{}]*> \[data-hf-viewport-attachment\]\[data-hf-attachment-anchor='dock'\][^{]*\{[^}]*left:\s*var\(--hf-active-sidebar-width\)/s);
-    expect(styles).toMatch(/data-hf-desktop-layout\]\[data-hf-header-placement='content'\][^{}]*> \[data-hf-viewport-attachment\]\[data-hf-attachment-anchor='header'\][^{]*\{[^}]*left:\s*var\(--hf-active-sidebar-width\)/s);
+  it('keeps attachments inside the content column alongside a docked sidebar', () => {
+    expect(dockedStyles).toMatch(/& > \[data-hf-viewport-attachment\]\[data-hf-attachment-anchor='dock'\]\s*\{[^}]*left:\s*var\(--hf-active-sidebar-width\)/s);
+    expect(dockedStyles).toMatch(/&\[data-hf-header-placement='content'\]\s*> \[data-hf-viewport-attachment\]\[data-hf-attachment-anchor='header'\]\s*\{[^}]*left:\s*var\(--hf-active-sidebar-width\)/s);
   });
 
   it('gives a dock attachment safe-bottom ownership only without a real dock', () => {

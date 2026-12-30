@@ -267,6 +267,7 @@ select:focus-visible {
 
 .page-scroll {
   scrollbar-color: rgb(96 165 250 / 45%) transparent;
+  container-type: inline-size;
 }
 
 .page {
@@ -280,7 +281,7 @@ select:focus-visible {
   max-width: 18ch;
   margin: 0;
   color: var(--demo-heading);
-  font-size: clamp(2rem, 8vw, 3.75rem);
+  font-size: clamp(2rem, 8cqi, 3.75rem);
   line-height: 0.98;
   letter-spacing: -0.055em;
 }
@@ -419,13 +420,33 @@ select:focus-visible {
   text-decoration: none;
 }
 
-.bottom-nav a span {
-  font-size: 1.25rem;
-  line-height: 1;
-}
-
 .bottom-nav a.active {
   color: var(--demo-accent);
+}
+
+[data-hf-navigation-rail] .bottom-nav {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px 3px;
+  border: 1px solid var(--demo-line);
+  border-radius: 28px;
+  background: var(--demo-panel);
+  box-shadow: 0 6px 22px var(--demo-shadow);
+}
+
+[data-hf-navigation-rail] .bottom-nav a {
+  min-height: 58px;
+  gap: 4px;
+  padding-block: 6px;
+  border-radius: 22px;
+  font-size: 0.625rem;
+  overflow-wrap: anywhere;
+  color: var(--demo-muted);
+}
+
+[data-hf-navigation-rail] .bottom-nav a.active {
+  color: var(--demo-accent-soft);
+  background: var(--demo-selectable-bg);
 }
 
 .desktop-sidebar-nav {
@@ -906,27 +927,23 @@ select:focus-visible {
   }
 }
 
-@media (min-width: 900px) {
-  .bottom-nav {
-    display: none;
-  }
-
+[data-hf-sidebar-layout='docked'] {
   [data-hf-sidebar] {
     border-color: var(--demo-line);
     box-shadow: 12px 0 36px rgb(15 23 42 / 8%);
   }
 
-  [data-hf-header-placement='sidebar'] .top-bar {
+  &[data-hf-header-placement='sidebar'] .top-bar {
     min-width: var(--hf-active-sidebar-width);
     box-shadow: none;
   }
 
-  [data-hf-header-placement='sidebar'][data-hf-sidebar-mode='rail'] .top-bar {
+  &[data-hf-header-placement='sidebar'][data-hf-sidebar-mode='rail'] .top-bar {
     justify-content: center;
     padding-inline: 8px;
   }
 
-  [data-hf-header-placement='sidebar'][data-hf-sidebar-mode='rail'] .top-bar :is(.header-title, .icon-button) {
+  &[data-hf-header-placement='sidebar'][data-hf-sidebar-mode='rail'] .top-bar :is(.header-title, .icon-button) {
     display: none;
   }
 
@@ -936,7 +953,7 @@ select:focus-visible {
   }
 }
 
-@media (max-width: 520px) {
+@container (max-width: 520px) {
   .permalink-controls {
     grid-template-columns: 1fr;
   }
@@ -946,7 +963,7 @@ select:focus-visible {
   }
 
   .keyboard-curve {
-    width: min(68vw, 260px);
+    width: min(68cqi, 260px);
     margin-inline: auto;
   }
 

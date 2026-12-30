@@ -90,6 +90,8 @@ const KEYBOARD_SURFACE_SELECTOR = '[data-hf-keyboard-surface]';
 const KEYBOARD_SCROLL_SELECTOR = '[data-hf-keyboard-scroll]';
 /** Longest residual keyboard geometry accepted after editable focus is gone. */
 const UNFOCUSED_KEYBOARD_LIMIT_MS = 1_000;
+/** Allow a few WebKit frames for a matching visual and layout width after a fold. */
+const WIDTH_SETTLE_MS = 50;
 
 const defaultViewport: HomeframeViewportSnapshot = {
   width: 0,
@@ -150,6 +152,8 @@ export class ViewportController {
   private frameRequest = 0;
   private settleTimers = new Set<number>();
   private stableSamples = 0;
+  private lastLayoutWidth = 0;
+  private widthMismatchSince: number | null = null;
   private lastCandidate: Omit<HomeframeViewportSnapshot, 'revision'> | null = null;
   private focusedEditable: HTMLElement | null = null;
   private editableScrollDrag: EditableScrollDrag | null = null;
@@ -461,6 +465,7 @@ export class ViewportController {
     this.keyboardSettling = false;
     this.userOwnsKeyboardScroll = false;
     this.installedFrameInset = 0;
+    this.widthMismatchSince = null;
   }
 
   scheduleSettle(): void {
@@ -748,6 +753,23 @@ export class ViewportController {
     const y = bounded(visual?.offsetTop ?? 0, this.snapshot.y, Math.max(1, layoutHeight));
     const pageTop = this.readPageTop(layoutHeight);
     const scale = bounded(visual?.scale ?? 1, this.snapshot.scale || 1, 10) || 1;
+    const layoutWidthChanged = Math.abs(layoutWidth - this.lastLayoutWidth) > 1;
+    const widthsMatch = Math.abs(layoutWidth - width) <= 1;
+    // WebKit may resize the layout and visual viewports in different frames.
+    // Mixing their heights would briefly lift or drop a focused composer.
+    // Bound the wait in case an unzoomed view really has different widths.
+    if (!force && this.isIosStandalone() && scale === 1 && !widthsMatch
+      && (this.focusedEditable || this.snapshot.keyboard.phase !== 'closed')
+      && (layoutWidthChanged || Math.abs(width - previousWidth) > 1)) {
+      this.widthMismatchSince ??= performance.now();
+      if (performance.now() - this.widthMismatchSince < WIDTH_SETTLE_MS) {
+        this.scheduleMeasure();
+        return;
+      }
+    }
+    this.widthMismatchSince = null;
+    this.lastLayoutWidth = layoutWidth;
+
     // Keyboard shrinkage can make the visual viewport wider than it is tall in
     // portrait. Orientation belongs to the stable layout viewport, not that
     // transient visible rectangle.
@@ -757,8 +779,15 @@ export class ViewportController {
 
     let stableWidth = this.snapshot.stableWidth;
     let stableHeight = this.snapshot.stableHeight;
+    // Folding and resizing a split view can change both dimensions without
+    // rotating. Rebase before inferring a keyboard from the old screen's
+    // height. If the visual viewport arrived late, discard the interim baseline
+    // once both widths agree.
     const viewportIdentityChanged = this.snapshot.revision > 0
-      && (orientation !== this.snapshot.orientation || displayMode !== this.snapshot.displayMode);
+      && (orientation !== this.snapshot.orientation
+        || displayMode !== this.snapshot.displayMode
+        || layoutWidthChanged
+        || (widthsMatch && scale === 1 && Math.abs(layoutWidth - stableWidth) > 1));
     if (viewportIdentityChanged) {
       stableWidth = 0;
       stableHeight = 0;
@@ -952,8 +981,8 @@ export class ViewportController {
     );
     const visualRight = snapshot.x + snapshot.width;
     const visualBottom = snapshot.y + snapshot.height;
-    // Installed apps keep one immutable shell rectangle for their entire
-    // lifetime. A browser tab must do the same while a dock-owned field has
+    // Installed apps keep their shell rectangle stable across keyboard
+    // changes. A browser tab must do the same while a dock-owned field has
     // the keyboard: the manual navigation dock belongs to the stable layout
     // viewport (and is covered by the keyboard), while its avoiding attachment
     // follows VisualViewport. Shrinking the shell in that state makes mobile

@@ -12,15 +12,33 @@ final class HomeframeSimulatorUITests: XCTestCase {
         XCTAssertTrue(appTitle.waitForExistence(timeout: 15))
 
         let window = webApp.windows.firstMatch.frame
-        XCTAssertEqual(window.width, 402, accuracy: 1)
-        XCTAssertEqual(window.height, 874, accuracy: 1)
         XCTAssertTrue(appTitle.frame.minY >= window.minY)
         XCTAssertTrue(webApp.otherElements["main"].exists)
-        let bottomLink = webApp.links["◉ PWA"]
-        XCTAssertTrue(bottomLink.waitForExistence(timeout: 10))
-        XCTAssertLessThanOrEqual(bottomLink.frame.maxY, window.maxY - 24)
-        XCTAssertGreaterThan(bottomLink.frame.maxY, window.maxY - 50)
-        XCTAssertGreaterThan(bottomLink.frame.minY, window.maxY - 130)
+        let lastLink = webApp.links["PWA"]
+        XCTAssertTrue(lastLink.waitForExistence(timeout: 10))
+        let short = min(window.width, window.height)
+        let long = max(window.width, window.height)
+        if (abs(short - 466) < 2 && abs(long - 678) < 2) ||
+           (abs(short - 669) < 2 && abs(long - 951) < 2) {
+            let outer = short < 500
+            let firstLink = webApp.links["Home"]
+            XCTAssertTrue(firstLink.waitForExistence(timeout: 10))
+            XCTAssertEqual(firstLink.frame.midX, lastLink.frame.midX, accuracy: 2)
+            XCTAssertLessThan(firstLink.frame.maxY, lastLink.frame.minY)
+            if outer {
+                XCTAssertGreaterThan(firstLink.frame.minX, window.maxX - 100)
+                XCTAssertLessThanOrEqual(lastLink.frame.maxX, window.maxX)
+            } else {
+                XCTAssertLessThan(firstLink.frame.maxX, window.minX + 250)
+                XCTAssertGreaterThanOrEqual(webApp.otherElements["main"].frame.minX, firstLink.frame.maxX)
+            }
+        } else {
+            XCTAssertEqual(window.width, 402, accuracy: 1)
+            XCTAssertEqual(window.height, 874, accuracy: 1)
+            XCTAssertLessThanOrEqual(lastLink.frame.maxY, window.maxY - 24)
+            XCTAssertGreaterThan(lastLink.frame.maxY, window.maxY - 50)
+            XCTAssertGreaterThan(lastLink.frame.minY, window.maxY - 130)
+        }
 
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "Homeframe Standalone"
@@ -356,7 +374,7 @@ final class HomeframeSimulatorUITests: XCTestCase {
 
         let header = safari.staticTexts["Homeframe"]
         let main = safari.otherElements["main"]
-        let bottomLink = safari.links["◉ PWA"]
+        let bottomLink = safari.links["PWA"]
         XCTAssertTrue(header.waitForExistence(timeout: 15))
         XCTAssertTrue(main.waitForExistence(timeout: 15))
         XCTAssertTrue(bottomLink.waitForExistence(timeout: 15))
@@ -437,10 +455,7 @@ final class HomeframeSimulatorUITests: XCTestCase {
         // A second Home press returns SpringBoard to its first icon page even if
         // a prior run stopped on the App Library or another Home Screen page.
         XCUIDevice.shared.press(.home)
-        if !springboard.icons["Homeframe"].waitForExistence(timeout: 10) {
-            XCTFail("The Homeframe Web app must be installed on the simulator Home Screen.")
-        }
-        XCTAssertTrue(tapHomeframeIcon(in: springboard), "The Homeframe Web app icon must be reachable on a Home Screen page.")
+        XCTAssertTrue(tapHomeframeIcon(in: springboard), "Install Homeframe as a web app on the simulator Home Screen.")
 
         let webApp = XCUIApplication(bundleIdentifier: "com.apple.webapp")
         XCTAssertTrue(webApp.wait(for: .runningForeground, timeout: 15))
