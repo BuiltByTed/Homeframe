@@ -18,11 +18,10 @@ async function verticalTouchDrag(page: Page, selector: string) {
 }
 
 async function navigateFromShell(page: Page, name: RegExp) {
-  const desktopNavigation = page.locator('.desktop-sidebar-nav');
-  const navigation = await desktopNavigation.isVisible()
-    ? desktopNavigation
-    : page.locator('.bottom-nav');
-  await navigation.getByRole('link', { name }).click();
+  // Resolve the active navigation at interaction time. A resize can exchange
+  // the flyout and docked sidebar between a visibility check and the click.
+  await page.getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole('link', { name }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -267,6 +266,7 @@ test('desktop fullscreen floating windows occupy the complete portal viewport', 
 
 test('an avoiding composer follows the keyboard while a manual dock stays covered', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-hf-shell]')).toHaveAttribute('data-hf-navigation-layout', 'bottom');
   await expect(page.locator('[data-hf-dock]')).toBeVisible();
   await navigateFromShell(page, /Keyboard/);
   const geometry = await page.evaluate(() => {
@@ -326,6 +326,7 @@ test('keyboard page tunes the real sticky composer with copyable curve values', 
 
 test('desktop attachments track the content column and no-dock attachments own the safe bottom', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 760 });
+  await expect(page.locator('[data-hf-shell]')).toHaveAttribute('data-hf-navigation-layout', 'sidebar');
   await navigateFromShell(page, /Keyboard/);
   const shell = page.locator('[data-hf-shell]');
   const content = page.locator('[data-hf-content]');
@@ -371,27 +372,11 @@ test('desktop attachments track the content column and no-dock attachments own t
   }).toBe(0);
   await headerAttachment.evaluate((element) => element.remove());
 
-  const safePadding = await shell.evaluate((element) => {
-    const attachment = element.querySelector<HTMLElement>(
-      '[data-hf-viewport-attachment][data-hf-attachment-anchor="dock"]',
-    )!;
-    const runtimeStyle = document.getElementById('homeframe-runtime-vars') as HTMLStyleElement;
-    const runtimeRule = runtimeStyle.sheet!.cssRules[0] as CSSStyleRule;
-    const previousSafeBottom = runtimeRule.style.getPropertyValue('--hf-effective-safe-bottom');
-    runtimeRule.style.setProperty('--hf-effective-safe-bottom', '34px');
-    const withoutDock = getComputedStyle(attachment).paddingBottom;
-    element.setAttribute('data-hf-has-dock', 'true');
-    return { withoutDock, previousSafeBottom };
-  });
-  expect(safePadding.withoutDock).toBe('34px');
-  await expect.poll(() => bottomAttachment.evaluate(
-    (element) => getComputedStyle(element).paddingBottom,
-  )).toBe('0px');
-  await page.evaluate((previousSafeBottom) => {
-    const runtimeStyle = document.getElementById('homeframe-runtime-vars') as HTMLStyleElement;
-    const runtimeRule = runtimeStyle.sheet!.cssRules[0] as CSSStyleRule;
-    runtimeRule.style.setProperty('--hf-effective-safe-bottom', previousSafeBottom);
-  }, safePadding.previousSafeBottom);
+  // The attachment animates its safe padding. Check both settled values.
+  await shell.evaluate(element => (element as HTMLElement).style.setProperty('--hf-effective-safe-bottom', '34px'));
+  await expect(bottomAttachment).toHaveCSS('padding-bottom', '34px');
+  await shell.evaluate(element => element.setAttribute('data-hf-has-dock', 'true'));
+  await expect(bottomAttachment).toHaveCSS('padding-bottom', '0px');
 });
 
 test('a vertical drag beginning on a bottom attachment input scrolls content without focusing it', async ({ page }) => {
