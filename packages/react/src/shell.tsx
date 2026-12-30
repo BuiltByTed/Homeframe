@@ -452,20 +452,35 @@ function SidePanelComposition({ panel, children }: { panel: ReactNode; children:
 export type DuoLayout = 'outer' | 'inner';
 
 function subscribeToLayout(notify: () => void) {
-  // WebKit can dispatch resize with the previous window dimensions, then
-  // resize the root and visual viewport independently during an unfold.
-  // Recheck when Homeframe has measured the new layout, even on a modal route.
-  window.addEventListener('resize', notify);
-  window.addEventListener('pageshow', notify);
-  window.addEventListener('orientationchange', notify);
+  // A late WebKit resize can expose the *previous* geometry only while
+  // its listeners run. The viewport store may already hold the settled
+  // dimensions and have no change to emit. Recheck once before paint and
+  // observe the root for layout changes that arrive on a later frame.
+  let pending: number | undefined;
+  const checkLayout = () => {
+    if (pending === undefined) {
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        notify();
+      });
+    }
+    notify();
+  };
+  const root = new ResizeObserver(notify);
+  root.observe(document.documentElement);
   const visual = window.visualViewport;
-  visual?.addEventListener('resize', notify);
+  window.addEventListener('resize', checkLayout);
+  window.addEventListener('pageshow', checkLayout);
+  window.addEventListener('orientationchange', checkLayout);
+  visual?.addEventListener('resize', checkLayout);
   window.addEventListener('homeframe:viewport-change', notify);
   return () => {
-    window.removeEventListener('resize', notify);
-    window.removeEventListener('pageshow', notify);
-    window.removeEventListener('orientationchange', notify);
-    visual?.removeEventListener('resize', notify);
+    root.disconnect();
+    if (pending !== undefined) cancelAnimationFrame(pending);
+    window.removeEventListener('resize', checkLayout);
+    window.removeEventListener('pageshow', checkLayout);
+    window.removeEventListener('orientationchange', checkLayout);
+    visual?.removeEventListener('resize', checkLayout);
     window.removeEventListener('homeframe:viewport-change', notify);
   };
 }

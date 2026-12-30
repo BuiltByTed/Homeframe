@@ -105,6 +105,29 @@ test('installed Duo moves navigation without replacing the route, focus or draft
   }
 });
 
+test('a stale final resize cannot leave the cover rail on the open screen', async ({ page }) => {
+  await launchInstalled(page);
+  await changeDisplay(page, { width: 867, height: 669 });
+  const shell = page.locator('[data-hf-shell]');
+  await expect(shell).toHaveAttribute('data-hf-navigation-layout', 'sidebar');
+  await page.evaluate(async () => {
+    const root = document.documentElement;
+    Object.defineProperties(root, {
+      clientWidth: { configurable: true, value: 382 },
+      clientHeight: { configurable: true, value: 678 },
+    });
+    try {
+      window.dispatchEvent(new Event('resize'));
+    } finally {
+      Reflect.deleteProperty(root, 'clientWidth');
+      Reflect.deleteProperty(root, 'clientHeight');
+    }
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(shell).toHaveAttribute('data-hf-navigation-layout', 'sidebar');
+  await expect(page.locator('[data-hf-navigation-rail]')).toHaveCount(0);
+});
+
 test('a browser tab at the same widths keeps its usual navigation', async ({ page }) => {
   await page.setViewportSize(closed);
   await page.goto('/?e2e=1');

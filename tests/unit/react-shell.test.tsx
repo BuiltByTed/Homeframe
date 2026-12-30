@@ -778,6 +778,19 @@ describe('iPhone Duo navigation', () => {
     }
   });
 
+  it('recovers when the final resize temporarily reports the previous layout', async () => {
+    setupWindow(867, 669);
+    const hook = renderHook(useDuoLayout);
+    expect(hook.result.current).toBe('inner');
+    // A preceding orientationchange already measured the open display. The
+    // late resize can expose the cover just for its synchronous listeners.
+    resize(382, 678);
+    vi.stubGlobal('innerWidth', 867);
+    vi.stubGlobal('innerHeight', 669);
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(hook.result.current).toBe('inner');
+  });
+
   it('observes a fold when the installed window announces resize before the layout changes', () => {
     setupWindow(466, 657);
     const hook = renderHook(useDuoLayout);
