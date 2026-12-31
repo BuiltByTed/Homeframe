@@ -220,6 +220,9 @@ images. Explicit privacy snapshots remain available in every environment.
 The generated Apple image and HTML splash use the same `splash.logo` artwork.
 Homeframe accounts for the opaque iOS status-bar origin when positioning the
 HTML logo, independently of shell measurements and keyboard changes.
+On iPhone Duo, the launch window can differ from the reported screen.
+Homeframe 0.1.24 matches startup art to the window and scales the logo
+proportionally across the cover, the open display and Split View.
 
 Install icons default to `purpose: any`, preserving the supplied artwork without
 opting into platform masking. Set `app.maskableIcon` only to request adaptive

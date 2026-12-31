@@ -131,7 +131,7 @@ Never reduce input text below `--hf-input-min-font-size`. This value is scale-aw
 
 ### Adapt primary navigation for iPhone Duo
 
-1. Pin `@builtbyted/homeframe` to `0.1.23` and update the lockfile. Keep the existing app identity, scope and worker URL.
+1. Pin `@builtbyted/homeframe` to `0.1.24` and update the lockfile. Keep the existing app identity, scope and worker URL.
 2. Move only the primary links to `AppShell.navigation`. Leave a persistent composer in `bottom`. A `bottomAttachment` overlays content above the dock and follows the bottom edge when the dock is absent.
 3. Keep the same shell and scroller mounted. Automatic placement uses the standard shell slots. In `manualComposition`, the app still places its own controls.
 4. Reuse the links on both displays or pass `sidebar` for a wider menu on the open Duo and desktop. Remove CSS that hides the sidebar below 900px or forces the links into a horizontal row everywhere.
