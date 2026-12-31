@@ -10,22 +10,29 @@ it('generates matching iPhone Duo startup images for both displays and orientati
       themeColor: '#112233', backgroundColor: '#112233', icon: './examples/kitchen-sink/brand/icon.svg',
     },
   }, process.cwd(), '/');
-  for (const [width, height, pixelsWide, pixelsHigh] of [
-    [466, 678, 1398, 2034],
-    [669, 951, 2007, 2853],
+  for (const [width, height] of [
+    [466, 678], [678, 466], [669, 951], [951, 669], [469, 669],
+    [382, 678], [678, 382], [867, 669], [669, 869], [951, 587],
   ] as const) {
-    for (const orientation of ['portrait', 'landscape']) {
-      const media = `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: 3) and (orientation: ${orientation})`;
-      const link = startupLinks.find((entry) => entry.media === media);
-      expect(link).toBeDefined();
-      const image = assets.find((asset) => asset.fileName === link!.fileName);
-      expect(image).toBeDefined();
-      expect(await sharp(image!.source).metadata()).toMatchObject({
-        width: orientation === 'portrait' ? pixelsWide : pixelsHigh,
-        height: orientation === 'portrait' ? pixelsHigh : pixelsWide,
-      });
+    const fileName = `generated/splash-${width}x${height}@3x.png`;
+    const link = startupLinks.find((entry) => entry.fileName === fileName);
+    const media = link?.media.split(', ');
+    expect(media).toHaveLength(4);
+    for (const [deviceWidth, deviceHeight] of [[466, 678], [678, 466], [669, 951], [951, 669]] as const) {
+      expect(media).toContain([
+        `(device-width: ${deviceWidth}px)`, `(device-height: ${deviceHeight}px)`,
+        `(width: ${width}px)`, `(height: ${height}px)`,
+        '(-webkit-device-pixel-ratio: 3)', `(orientation: ${width < height ? 'portrait' : 'landscape'})`,
+      ].join(' and '));
     }
+    const image = assets.find((asset) => asset.fileName === fileName);
+    expect(await sharp(image!.source).metadata()).toMatchObject({ width: width * 3, height: height * 3 });
   }
+  // Fixed-display iPhones still use the physical screen under an opaque bar.
+  expect(startupLinks).toContainEqual(expect.objectContaining({
+    fileName: 'generated/splash-844x390@3x.png',
+    media: '(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)',
+  }));
 });
 
 describe('boot splash markup', () => {

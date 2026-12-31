@@ -37,6 +37,9 @@ export function criticalCss(config: HomeframeConfig): string {
     // A React splash shares the boot canvas so app-rendered launch content
     // (for example a logo inside HomeframeSplash) cannot shift the handoff.
     `${screenCanvas} [data-hf-react-splash]{position:fixed;inset:auto 0 0;height:var(--hf-splash-canvas-height)}`,
+    // Duo launch artwork is sized to the current window, including Split View.
+    // Container units keep both logo axes and the title on the same scale.
+    `:root[data-hf-splash-canvas=window] ${surfaces}{position:fixed;inset:0;width:auto;height:auto;container-type:size;--hf-splash-logo-size:22cqmin}`,
     `${surfaces}{visibility:hidden;opacity:0;pointer-events:none}`,
     `:root[data-hf-splash-enabled=true]:not([data-hf-ready=true]) ${surfaces},:root[data-hf-splash-enabled=true][data-hf-splash-visible=brand] ${surfaces},:root[data-hf-splash-visible=privacy] ${surfaces}{visibility:visible;opacity:1;pointer-events:auto}`,
     '#homeframe-boot-splash>[data-hf-snapshot-content]{display:none}:root[data-hf-splash-visible=privacy] #homeframe-boot-splash>:is(img,span){display:none}:root[data-hf-splash-visible=privacy] #homeframe-boot-splash>[data-hf-snapshot-content]{display:block}',

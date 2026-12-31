@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import sharp from 'sharp';
+import { duoDisplays } from './splash.js';
 import type { GeneratedHomeframeAsset, HomeframeConfig } from './types.js';
 
 interface AppleDevice {
@@ -23,9 +24,6 @@ const appleDevices: AppleDevice[] = [
   { cssWidth: 402, cssHeight: 874, ratio: 3 },
   { cssWidth: 420, cssHeight: 912, ratio: 3 },
   { cssWidth: 440, cssHeight: 956, ratio: 3 },
-  // iPhone Duo startup images use the full outer and inner display canvases.
-  { cssWidth: 466, cssHeight: 678, ratio: 3 },
-  { cssWidth: 669, cssHeight: 951, ratio: 3 },
   { cssWidth: 744, cssHeight: 1133, ratio: 2 },
   { cssWidth: 768, cssHeight: 1024, ratio: 2 },
   { cssWidth: 810, cssHeight: 1080, ratio: 2 },
@@ -35,6 +33,33 @@ const appleDevices: AppleDevice[] = [
   { cssWidth: 834, cssHeight: 1210, ratio: 2 },
   { cssWidth: 1024, cssHeight: 1366, ratio: 2 },
   { cssWidth: 1032, cssHeight: 1376, ratio: 2 },
+];
+
+// The Duo reports one physical display even when launching into another
+// window. Require an exact viewport match so an unknown window never gets
+// a differently proportioned bitmap. Both Split View panes have the same size.
+const duoScreens = duoDisplays.flatMap(([w, h]) => [[w, h], [h, w]] as const);
+const duoWindows = [
+  ...duoScreens,
+  [469, 669],
+  // A system edge can be reserved outside the installed web view.
+  [382, 678], [678, 382], [867, 669], [669, 869], [951, 587],
+] as const;
+
+const appleCanvases = [
+  ...appleDevices.flatMap(({ cssWidth, cssHeight, ratio }) => {
+    // Fixed displays use portrait device dimensions in both orientations.
+    const media = [`(device-width: ${cssWidth}px) and (device-height: ${cssHeight}px)`];
+    return [
+      { width: cssWidth, height: cssHeight, ratio, media },
+      { width: cssHeight, height: cssWidth, ratio, media },
+    ];
+  }),
+  ...duoWindows.map(([width, height]) => ({
+    width, height, ratio: 3,
+    media: duoScreens.map(([w, h]) =>
+      `(device-width: ${w}px) and (device-height: ${h}px) and (width: ${width}px) and (height: ${height}px)`),
+  })),
 ];
 
 export interface GeneratedAssetSet {
@@ -154,36 +179,30 @@ export async function generateAssets(
           background: scheme === 'dark' ? darkBackground : lightBackground,
           media: '',
         }];
-    for (const device of appleDevices) {
-      for (const orientation of ['portrait', 'landscape'] as const) {
-        const cssWidth = orientation === 'portrait' ? device.cssWidth : device.cssHeight;
-        const cssHeight = orientation === 'portrait' ? device.cssHeight : device.cssWidth;
-        const pixelWidth = cssWidth * device.ratio;
-        const pixelHeight = cssHeight * device.ratio;
-        for (const variant of variants) {
-          const fileName = `generated/splash-${cssWidth}x${cssHeight}@${device.ratio}x${variant.suffix}.png`;
-          assets.push({
-            fileName,
-            source: await startupImage(splashLogo, pixelWidth, pixelHeight, variant.background),
-            mimeType: 'image/png',
-            purpose: `Apple startup ${orientation}${variant.media ? ` ${variant.media}` : ''}`,
-            width: pixelWidth,
-            height: pixelHeight,
-          });
-          startupLinks.push({
-            fileName,
-            href: joinBase(base, fileName),
-            media: [
-              // iOS keeps device dimensions in portrait order for both
-              // orientations. Only the bitmap rotates for a landscape launch.
-              `(device-width: ${device.cssWidth}px)`,
-              `(device-height: ${device.cssHeight}px)`,
-              `(-webkit-device-pixel-ratio: ${device.ratio})`,
-              `(orientation: ${orientation})`,
-              variant.media,
-            ].filter(Boolean).join(' and '),
-          });
-        }
+    for (const { width, height, ratio, media } of appleCanvases) {
+      const orientation = width < height ? 'portrait' : 'landscape';
+      const pixelWidth = width * ratio;
+      const pixelHeight = height * ratio;
+      for (const variant of variants) {
+        const fileName = `generated/splash-${width}x${height}@${ratio}x${variant.suffix}.png`;
+        assets.push({
+          fileName,
+          source: await startupImage(splashLogo, pixelWidth, pixelHeight, variant.background),
+          mimeType: 'image/png',
+          purpose: `Apple startup ${orientation}${variant.media ? ` ${variant.media}` : ''}`,
+          width: pixelWidth,
+          height: pixelHeight,
+        });
+        startupLinks.push({
+          fileName,
+          href: joinBase(base, fileName),
+          media: media.map((dimensions) => [
+            dimensions,
+            `(-webkit-device-pixel-ratio: ${ratio})`,
+            `(orientation: ${orientation})`,
+            variant.media,
+          ].filter(Boolean).join(' and ')).join(', '),
+        });
       }
     }
   }

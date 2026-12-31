@@ -109,6 +109,43 @@ test('opaque iOS launch centers the logo without trusting cold-launch viewport m
   expect(title!.y - (logo!.y + logo!.height)).toBeCloseTo(16, 0);
 });
 
+test('Duo launch artwork fits the opening window even when screen and angle are stale', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    screen: { width: 466, height: 678 },
+    viewport: { width: 669, height: 869 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+  });
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true });
+      Object.defineProperty(window, 'orientation', { value: 270 });
+    });
+    await page.route('**/assets/*.js', (route) => route.abort());
+    await page.goto(new URL('/', baseURL).href);
+    const logo = page.locator('#homeframe-boot-splash img');
+    await expect(logo).toBeVisible();
+    const matches = await page.locator('link[rel=apple-touch-startup-image]').evaluateAll((links) =>
+      (links as HTMLLinkElement[]).filter((link) => matchMedia(link.media).matches).map((link) => link.href));
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toContain('/generated/splash-669x869@3x');
+    for (const [width, height] of [[669, 869], [951, 669], [469, 669], [466, 678], [669, 951]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => {
+        const box = (await logo.boundingBox())!;
+        return Math.max(
+          Math.abs(box.x + box.width / 2 - width / 2),
+          Math.abs(box.y + box.height / 2 - height / 2),
+          Math.abs(box.width - Math.min(width, height) * 0.22),
+          Math.abs(box.width - box.height),
+        );
+      }).toBeLessThan(0.5);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
 test('desktop privacy snapshots still cover content without showing the launch icon', async ({ page }) => {
   await launch(page, { mobile: false, installed: true });
   await page.evaluate(() => {

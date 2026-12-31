@@ -135,7 +135,32 @@ describe('launch policy before first paint', () => {
     expect(document.documentElement.style.getPropertyValue('--hf-splash-canvas-height')).toBe('402px');
   });
 
-  it('follows the window across a Duo display switch while screen dimensions are stale', () => {
+  it.each([[466, 678], [669, 951], [951, 669]])(
+    'uses a window-sized Duo canvas even on a cold launch with stale %d×%d screen geometry',
+    (width, height) => {
+      property(window, 'devicePixelRatio', 3);
+      property(screen, 'width', width);
+      property(screen, 'height', height);
+      property(window, 'orientation', 270);
+      property(window, 'innerWidth', 669);
+      property(window, 'innerHeight', 869);
+      const mobile = environment({ ua: 'iPhone', ios: true });
+      mobile.run();
+      const root = document.documentElement;
+      expect(root.dataset.hfSplashCanvas).toBe('window');
+      for (const [w, h] of [[951, 669], [469, 669], [466, 678], [669, 951]]) {
+        property(window, 'innerWidth', w);
+        property(window, 'innerHeight', h);
+        mobile.resize();
+        expect(root.dataset.hfSplashCanvas).toBe('window');
+        expect(root.style.getPropertyValue('--hf-splash-canvas-height')).toBe('');
+        expect(root.style.getPropertyValue('--hf-splash-logo-size')).toBe('');
+      }
+    },
+  );
+
+  it('keeps the fixed-screen fallback when the display scale is different', () => {
+    property(window, 'devicePixelRatio', 2);
     property(screen, 'width', 466);
     property(screen, 'height', 678);
     property(window, 'innerWidth', 382);

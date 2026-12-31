@@ -1,6 +1,11 @@
 import type { HomeframeSplashConfig } from './types.js';
 
+// Either display may remain in screen.width/height while the other is in use.
+export const duoDisplays = [[466, 678], [669, 951]] as const;
+
 interface SplashPolicy {
+  duoDisplays: typeof duoDisplays;
+  duoFullHeight: boolean;
   enabled: boolean;
   browserTabs: boolean;
   desktopApps: boolean;
@@ -11,6 +16,13 @@ interface SplashPolicy {
 function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): void {
   const root = document.documentElement;
   const nav = navigator as Navigator & { standalone?: boolean; userAgentData?: { mobile?: boolean } };
+  const duo = window.devicePixelRatio === 3 && policy.duoDisplays.some(([short, long]) =>
+    Math.min(screen.width, screen.height) === short && Math.max(screen.width, screen.height) === long);
+  // Safari saves the status bar from the live document at installation time.
+  if (duo && policy.duoFullHeight && nav.standalone === false) {
+    const tag = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (tag?.content === 'default') tag.content = 'black-translucent';
+  }
   const mobile = nav.standalone === true
     || /Android|iPhone|iPad|iPod/i.test(nav.userAgent)
     || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)
@@ -26,7 +38,6 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
   const launchWidth = window.innerWidth;
   const launchDisplayWidth = screen.width;
   function updateGeometry(): void {
-    if (nav.standalone !== true || policy.translucent) return;
     // iOS exposes physical orientation independently of a keyboard-reduced
     // viewport, which must not be mistaken for rotating the device.
     const angle = (window as Window & { orientation?: number }).orientation;
@@ -45,10 +56,9 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
     // units, or resize event. Those can all be stale during a cold launch,
     // which is why measuring innerHeight here left the logo low on device.
     //
-    // After an iPhone Duo display switch, screen can keep the previous
-    // display's dimensions. Center in the current window until the display
-    // and layout widths agree again. A height-only change (e.g. the keyboard)
-    // or a stale initial viewport must leave the launch canvas alone.
+    // Use the local window when its width diverges from the display after
+    // launch. A height-only change (e.g. the keyboard) or a stale initial
+    // viewport must leave the launch canvas alone.
     const matchesWidth = Math.abs(window.innerWidth - width) <= 1;
     const atLaunchWidth = window.innerWidth === launchWidth && screen.width === launchDisplayWidth;
     const fullScreen = width > 0 && height > 0 && (iPhone
@@ -65,33 +75,30 @@ function initializeSplash(policy: SplashPolicy, style: CSSStyleDeclaration): voi
     }
   }
   updatePolicy();
-  updateGeometry();
   for (const mode of modes) mode?.addEventListener?.('change', updatePolicy);
+  if (nav.standalone !== true) return;
+  // A Duo can cold-launch directly into a different display or a split
+  // pane. Even the launch screen and rotation angle can be stale. Let the
+  // fixed CSS canvas follow the layout window without waiting for resize.
+  if (duo) {
+    root.dataset.hfSplashCanvas = 'window';
+    return;
+  }
+  if (policy.translucent) return;
+  updateGeometry();
   window.addEventListener('resize', updateGeometry, { passive: true });
-}
-
-// Safari reads the status bar from the live document when the user adds the
-// icon. A running Home Screen app cannot change its saved presentation.
-// Match the display, never the potentially split or keyboard-reduced window.
-function prepareDuoInstall(): void {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  if (nav.standalone !== false || window.devicePixelRatio !== 3) return;
-  const short = Math.min(screen.width, screen.height);
-  const long = Math.max(screen.width, screen.height);
-  if (!((short === 466 && long === 678) || (short === 669 && long === 951))) return;
-  const tag = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-status-bar-style"]');
-  if (tag?.content === 'default') tag.content = 'black-translucent';
 }
 
 export function splashBootstrap(config: HomeframeSplashConfig | undefined): string {
   const policy: SplashPolicy = {
+    duoDisplays,
+    duoFullHeight: config?.iphoneDuoFullHeight === true,
     enabled: config?.enabled !== false,
     browserTabs: config?.showInBrowserTabs === true,
     desktopApps: config?.showInDesktopApps === true,
     translucent: config?.appleStatusBarStyle === 'black-translucent',
   };
-  const install = config?.iphoneDuoFullHeight === true ? `(${prepareDuoInstall.toString()})();` : '';
-  return `${install}(${initializeSplash.toString()})(${JSON.stringify(policy)},s);`;
+  return `(${initializeSplash.toString()})(${JSON.stringify(policy)},s);`;
 }
 
 export interface BootSplashMarkupOptions {
